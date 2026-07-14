@@ -1,6 +1,9 @@
 # 단색 마젠타(#FF00FF) 배경 스프라이트를 실제 알파 채널로 변환.
-# 사용: 프로젝트 루트에서  powershell -File scripts\remove-magenta.ps1
-# (원본 덮어씀 — 처리 전 상태는 git 커밋 3711743, 체커보드 v1은 public/assets/fisher/ver1/)
+# 사용: 프로젝트 루트에서
+#   powershell -File scripts\remove-magenta.ps1                      # 기본 대상(하단 목록) 일괄
+#   powershell -File scripts\remove-magenta.ps1 -Target <파일|폴더>   # 개별 파일 또는 폴더 일괄
+# (원본 덮어씀 — 처리 전 상태는 git 커밋으로 복원)
+param([string]$Target = "")
 #
 # 원리:
 # - 마젠타 정도 m = min(R,B) - G. 순수 마젠타는 m=255, 볼터치 같은 분홍 피부는
@@ -63,6 +66,23 @@ public static class MagentaKit
 '@
 Add-Type -TypeDefinition $cs -ReferencedAssemblies System.Drawing
 
-foreach ($f in "idle", "bite", "catch") {
-  [MagentaKit]::Key("public\assets\fisher\$f.png")
+if ($Target) {
+  if (Test-Path $Target -PathType Container) {
+    Get-ChildItem $Target -Filter *.png -File | ForEach-Object { [MagentaKit]::Key($_.FullName) }
+  } else {
+    [MagentaKit]::Key($Target)
+  }
+} else {
+  # 기본 대상: 마젠타 배경으로 투입되는 스프라이트 전부
+  $defaults = @("public\assets\fisher") +
+    @("public\assets\intro\dev-typing.png", "public\assets\intro\dev-angry.png",
+      "public\assets\intro\dev-sleep.png", "public\assets\intro\dev-happy.png") +
+    @("public\assets\stage1\fish") + @("public\assets\items")
+  foreach ($t in $defaults) {
+    if (Test-Path $t -PathType Container) {
+      Get-ChildItem $t -Filter *.png -File | ForEach-Object { [MagentaKit]::Key($_.FullName) }
+    } elseif (Test-Path $t) {
+      [MagentaKit]::Key($t)
+    }
+  }
 }
