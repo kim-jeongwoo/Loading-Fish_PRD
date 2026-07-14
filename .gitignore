@@ -14,6 +14,9 @@
 npm-debug.log*
 *.tsbuildinfo
 
+# dev 서버 로그 (scripts/dev-logged.ps1)
+dev-server.log
+
 # env files
 .env*
 
