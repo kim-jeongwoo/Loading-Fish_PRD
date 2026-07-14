@@ -10,7 +10,7 @@ import SettingsPanel from "@/components/SettingsPanel";
 import StageDock from "@/components/StageDock";
 import Tutorial from "@/components/Tutorial";
 import { cardsOfStage } from "@/data/cards";
-import { getStage, UNLOCK_COUNT, WAKE_CATCH_COUNT } from "@/data/stages";
+import { getStage, STAGES, UNLOCK_COUNT, WAKE_CATCH_COUNT } from "@/data/stages";
 import { bgm } from "@/lib/bgm";
 import { drawCard, drawItem, ITEM_IDS } from "@/lib/gacha";
 import {
@@ -56,8 +56,8 @@ const BITE_WINDOW_MS = 2500; // 입질 후 클릭 허용 시간
 const CATCH_ANIM_MS = 900; // 물고기 튀어오르는 연출 시간
 const RECAST_DELAY_MS = 1500; // 팝업 닫은 뒤 재캐스팅까지
 const NEAR_WATER_PX = 36; // 수면 밴드 위아래 허용 여유
-const REEL_DIST_X = 160; // 바늘에서 x로 이만큼 멀어지면 줄 걷기
-const REEL_DIST_Y = 120; // 바늘에서 y로 이만큼 멀어지면 줄 걷기
+const REEL_DIST_X = 147; // 바늘에서 x로 이만큼 멀어지면 줄 걷기 (160의 0.92배)
+const REEL_DIST_Y = 110; // 바늘에서 y로 이만큼 멀어지면 줄 걷기 (120의 0.92배)
 const HOOK_DX = 56; // 캐스팅 지점: 낚시꾼 중심에서 앞쪽(바라보는 방향)으로
 const FLIP_HYST = 0.12; // 좌우 반전 히스테리시스 (화면폭 비율)
 
@@ -284,7 +284,7 @@ export default function Game({ onWake }: { onWake: () => void }) {
       if (
         collected >= UNLOCK_COUNT &&
         stageRef.current === unlockedRef.current &&
-        stageRef.current < 3
+        stageRef.current < STAGES.length
       ) {
         const next = (stageRef.current + 1) as StageId;
         unlockedRef.current = next;
@@ -768,7 +768,7 @@ export default function Game({ onWake }: { onWake: () => void }) {
               {sessionCards.map((c, i) => (
                 <div
                   key={`${c.id}-${i}`}
-                  className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm ${
+                  className={`group relative flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm ${
                     c.type === "tip" ? "bg-emerald-500/15" : "bg-rose-500/15"
                   }`}
                 >
@@ -781,16 +781,19 @@ export default function Game({ onWake }: { onWake: () => void }) {
                   >
                     {c.type === "tip" ? "꿀팁" : "놓아줌"}
                   </span>
+                  {/* hover 시 한 줄 요약 툴팁 (픽셀풍) */}
+                  <span className="tooltip-pixel">{c.summary}</span>
                 </div>
               ))}
               {sessionItems.map((it, i) => (
                 <div
                   key={`${it}-${i}`}
-                  className="flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-1.5 text-sm"
+                  className="group relative flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-1.5 text-sm"
                 >
                   <span>🎁</span>
                   <span className="flex-1 font-semibold text-white/90">{ITEM_INFO[it].name}</span>
                   <span className="text-[10px] font-bold text-amber-300">아이템</span>
+                  <span className="tooltip-pixel">{ITEM_INFO[it].desc}</span>
                 </div>
               ))}
             </div>
@@ -887,27 +890,27 @@ export default function Game({ onWake }: { onWake: () => void }) {
         style={{ opacity: uiHover ? 0 : 1, transition: "opacity 250ms" }}
       >
         <div className="relative">
-          {phase === "bite" && (
-            <div
-              className="anim-exclaim-pop absolute h-10 w-10"
-              style={{
-                left: exclaimAnchor.centerX * FISHER_SIZE - 20,
-                top: exclaimAnchor.headTopY * FISHER_SIZE - 46,
-              }}
-            >
-              <PixelImage
-                src="/assets/ui/exclaim.png"
-                alt="!"
-                fit="contain"
-                className="h-full w-full"
-                fallback={
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-[#14243a] bg-amber-300 text-2xl font-black text-[#14243a] shadow-lg">
-                    !
-                  </div>
-                }
-              />
-            </div>
-          )}
+          {/* 느낌표 — 항상 마운트하고 visibility만 토글 (리마운트 폴백 번쩍임 방지, 버그 1-1) */}
+          <div
+            className={`absolute h-10 w-10 ${phase === "bite" ? "anim-exclaim-pop" : ""}`}
+            style={{
+              left: exclaimAnchor.centerX * FISHER_SIZE - 20,
+              top: exclaimAnchor.headTopY * FISHER_SIZE - 46,
+              visibility: phase === "bite" ? "visible" : "hidden",
+            }}
+          >
+            <PixelImage
+              src="/assets/ui/exclaim.png"
+              alt="!"
+              fit="contain"
+              className="h-full w-full"
+              fallback={
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-[#14243a] bg-amber-300 text-2xl font-black text-[#14243a] shadow-lg">
+                  !
+                </div>
+              }
+            />
+          </div>
           <Fisher state={fisherState} flip={castDir === -1} worn={items.worn} />
         </div>
       </div>

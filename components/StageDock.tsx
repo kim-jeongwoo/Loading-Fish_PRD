@@ -29,7 +29,7 @@ export default function StageDock({
       <div className="rounded-lg bg-black/35 px-3 py-2 backdrop-blur-sm">
         <p className="text-right text-[11px] text-white/60">
           {meta.name} · {filled}/{UNLOCK_COUNT}
-          {stage < 3 && filled >= UNLOCK_COUNT && " · 다음 낚시터 해금!"}
+          {stage < STAGES.length && filled >= UNLOCK_COUNT && " · 다음 낚시터 해금!"}
         </p>
         <div className="mt-1 flex gap-1">
           {Array.from({ length: UNLOCK_COUNT }, (_, i) => (

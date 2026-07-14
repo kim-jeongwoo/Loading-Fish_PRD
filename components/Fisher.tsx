@@ -8,6 +8,13 @@ export type FisherState = "idle" | "bite" | "catch";
 /** 화면 렌더 크기(px), 정사각 — 대개편에서 기존 176의 60%로 축소 */
 export const FISHER_SIZE = 106;
 
+/** 착용 아이템 앵커: 아이템 중심이 놓일 위치 + 크기 배율 (보정 모드 ?calibrate=1 로 측정) */
+export interface ItemAnchor {
+  x: number;
+  y: number;
+  scale: number;
+}
+
 export interface FisherAnchor {
   /** 캐릭터 몸통 중심 x (캔버스 비율) */
   centerX: number;
@@ -18,17 +25,18 @@ export interface FisherAnchor {
   rodTipY: number;
   /** 머리 위 (느낌표 배치용) */
   headTopY: number;
-  /** 커스텀 아이템 착용 앵커 (아이템 중심이 놓일 위치) */
-  hat: { x: number; y: number };
-  glasses: { x: number; y: number };
-  scarf: { x: number; y: number };
+  /** 커스텀 아이템 착용 앵커 */
+  hat: ItemAnchor;
+  glasses: ItemAnchor;
+  scarf: ItemAnchor;
 }
 
 /**
- * 낚시꾼 v2 스프라이트(2048x2048, 마젠타 크로마키 처리본) 앵커.
- * v2는 포즈마다 캐릭터 위치가 달라서 상태별로 정의한다 —
+ * 낚시꾼 스프라이트(2048x2048, 마젠타 크로마키 처리본) 앵커.
+ * 포즈마다 캐릭터 위치가 달라서 상태별로 정의한다 —
  * Game.tsx가 이 값으로 발 위치를 고정해 포즈 전환 시 점프를 방지하고,
  * 착용 아이템도 이 앵커를 따라 포즈 전환/좌우 반전에 같이 붙어다닌다.
+ * 아이템 x/y/scale 초기값은 실측 기반 — 최종 미세조정은 보정 모드(?calibrate=1)로.
  */
 export const FISHER_ANCHORS: Record<FisherState, FisherAnchor> = {
   idle: {
@@ -37,9 +45,9 @@ export const FISHER_ANCHORS: Record<FisherState, FisherAnchor> = {
     rodTipX: 0.81,
     rodTipY: 0.385,
     headTopY: 0.11,
-    hat: { x: 0.435, y: 0.145 },
-    glasses: { x: 0.47, y: 0.25 },
-    scarf: { x: 0.43, y: 0.345 },
+    hat: { x: 0.435, y: 0.145, scale: 1 },
+    glasses: { x: 0.47, y: 0.25, scale: 1 },
+    scarf: { x: 0.43, y: 0.345, scale: 1 },
   },
   bite: {
     centerX: 0.33,
@@ -47,9 +55,9 @@ export const FISHER_ANCHORS: Record<FisherState, FisherAnchor> = {
     rodTipX: 0.865,
     rodTipY: 0.32,
     headTopY: 0.14,
-    hat: { x: 0.33, y: 0.18 },
-    glasses: { x: 0.37, y: 0.285 },
-    scarf: { x: 0.33, y: 0.38 },
+    hat: { x: 0.33, y: 0.18, scale: 1 },
+    glasses: { x: 0.37, y: 0.285, scale: 1 },
+    scarf: { x: 0.33, y: 0.38, scale: 1 },
   },
   catch: {
     centerX: 0.38,
@@ -57,14 +65,16 @@ export const FISHER_ANCHORS: Record<FisherState, FisherAnchor> = {
     rodTipX: 0.785,
     rodTipY: 0.165,
     headTopY: 0.15,
-    hat: { x: 0.38, y: 0.19 },
-    glasses: { x: 0.42, y: 0.295 },
-    scarf: { x: 0.38, y: 0.39 },
+    hat: { x: 0.38, y: 0.19, scale: 1 },
+    glasses: { x: 0.42, y: 0.295, scale: 1 },
+    scarf: { x: 0.38, y: 0.39, scale: 1 },
   },
 };
 
-/** 아이템별 렌더 크기 (FISHER_SIZE 비율, 이미지 종횡비는 object-contain으로 유지) */
-const ITEM_BOX: Record<ItemId, { w: number; h: number }> = {
+export const FISHER_STATES: FisherState[] = ["idle", "bite", "catch"];
+
+/** 아이템별 기본 렌더 크기 (FISHER_SIZE 비율) — 앵커 scale이 여기에 곱해진다 */
+export const ITEM_BOX: Record<ItemId, { w: number; h: number }> = {
   hat: { w: 0.56, h: 0.32 },
   glasses: { w: 0.44, h: 0.24 },
   scarf: { w: 0.5, h: 0.4 },
@@ -72,17 +82,21 @@ const ITEM_BOX: Record<ItemId, { w: number; h: number }> = {
 
 /**
  * 낚시꾼 스프라이트. 기본은 오른쪽을 보는 포즈이며,
- * 찌(캐스팅 지점)가 왼쪽이면 flip으로 수평 반전한다 (반전축 = 몸통 중심).
+ * 바늘(캐스팅 지점)이 왼쪽이면 flip으로 수평 반전한다 (반전축 = 몸통 중심).
+ * 세 포즈의 <img>를 전부 항상 마운트해두고 visibility만 토글한다 —
+ * 전환 시 <img> 리마운트로 인한 폴백 한 프레임 번쩍임을 구조적으로 차단 (버그 1-1).
  * worn 아이템은 포즈별 앵커에 오버레이 — flip 컨테이너 안이라 함께 반전된다.
  */
 export default function Fisher({
   state,
   flip = false,
   worn = [],
+  size = FISHER_SIZE,
 }: {
   state: FisherState;
   flip?: boolean;
   worn?: ItemId[];
+  size?: number;
 }) {
   const a = FISHER_ANCHORS[state];
   return (
@@ -90,22 +104,32 @@ export default function Fisher({
       <div
         className="relative"
         style={{
-          width: FISHER_SIZE,
-          height: FISHER_SIZE,
+          width: size,
+          height: size,
           transform: flip ? "scaleX(-1)" : undefined,
           transformOrigin: `${a.centerX * 100}% 50%`,
         }}
       >
-        <PixelImage
-          src={`/assets/fisher/${state}.png`}
-          alt="낚시꾼"
-          fit="contain"
-          className="h-full w-full"
-          fallback={<FallbackFisher state={state} />}
-        />
+        {FISHER_STATES.map((s) => (
+          <div
+            key={s}
+            className="absolute inset-0"
+            style={{ visibility: s === state ? "visible" : "hidden" }}
+          >
+            <PixelImage
+              src={`/assets/fisher/${s}.png`}
+              alt="낚시꾼"
+              fit="contain"
+              className="h-full w-full"
+              fallback={<FallbackFisher state={s} size={size} />}
+            />
+          </div>
+        ))}
         {worn.map((item) => {
           const box = ITEM_BOX[item];
           const anchor = a[item];
+          const bw = box.w * size * anchor.scale;
+          const bh = box.h * size * anchor.scale;
           return (
             <PixelImage
               key={item}
@@ -114,10 +138,10 @@ export default function Fisher({
               fit="contain"
               className="absolute"
               style={{
-                width: box.w * FISHER_SIZE,
-                height: box.h * FISHER_SIZE,
-                left: anchor.x * FISHER_SIZE - (box.w * FISHER_SIZE) / 2,
-                top: anchor.y * FISHER_SIZE - (box.h * FISHER_SIZE) / 2,
+                width: bw,
+                height: bh,
+                left: anchor.x * size - bw / 2,
+                top: anchor.y * size - bh / 2,
               }}
             />
           );
@@ -129,12 +153,13 @@ export default function Fisher({
 
 /**
  * 폴백 도형 낚시꾼 — idle 앵커(중심 x=0.43, 발 y=0.82)에 대략 맞춰 배치.
- * (FISHER_SIZE 106 기준 px)
+ * (기준 106px, size에 비례해 스케일)
  */
-function FallbackFisher({ state }: { state: FisherState }) {
+function FallbackFisher({ state, size = FISHER_SIZE }: { state: FisherState; size?: number }) {
   const rodAngle = state === "catch" ? -70 : state === "bite" ? -18 : -34;
+  const k = size / FISHER_SIZE;
   return (
-    <div className="absolute inset-0">
+    <div className="absolute inset-0" style={{ transform: `scale(${k})`, transformOrigin: "0 0" }}>
       {/* 모자 */}
       <div className="absolute left-[33px] top-[12px] h-[3px] w-6 bg-[#6d4425]" />
       <div className="absolute left-[37px] top-[7px] h-[6px] w-4 bg-[#845528]" />

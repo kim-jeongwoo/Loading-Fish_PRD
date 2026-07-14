@@ -377,3 +377,50 @@ body {
     opacity: 1;
   }
 }
+
+/* 픽셀풍 툴팁 — 부모에 group + relative, hover 시 위로 떠오른다 */
+.tooltip-pixel {
+  pointer-events: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%) translateY(3px);
+  z-index: 30;
+  max-width: 320px;
+  width: max-content;
+  padding: 6px 10px;
+  border: 2px solid #3b2413;
+  background: #fdf7e3;
+  color: #3b2413;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.35);
+  image-rendering: pixelated;
+  opacity: 0;
+  transition:
+    opacity 120ms ease-out,
+    transform 120ms ease-out;
+}
+.group:hover > .tooltip-pixel {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* 인트로 모니터 hover 글로우 — 외곽을 따라 부드럽게 펄스하는 픽셀풍 테두리 */
+.monitor-glow {
+  animation: monitorGlow 1.6s ease-in-out infinite;
+}
+@keyframes monitorGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px rgba(255, 244, 180, 0.85),
+      0 0 14px 6px rgba(255, 230, 130, 0.45);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px rgba(255, 244, 180, 0.5),
+      0 0 22px 10px rgba(255, 230, 130, 0.7);
+  }
+}
