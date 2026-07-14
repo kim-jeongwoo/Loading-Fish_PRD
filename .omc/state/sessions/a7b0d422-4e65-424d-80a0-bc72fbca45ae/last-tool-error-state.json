@@ -1,0 +1,7 @@
+{
+  "tool_name": "mcp__Claude_Browser__javascript_tool",
+  "tool_input_preview": "{\"tabId\":\"seed\",\"action\":\"javascript_exec\",\"text\":\"(() => {\\n  [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === '설정').click();\\n  const sliders = [...document.queryS...",
+  "error": "javascript_tool failed: TypeError: Illegal invocation\n    at <anonymous>:5:10\n    at <anonymous>:14:3",
+  "timestamp": "2026-07-14T02:25:59.870Z",
+  "retry_count": 2
+}

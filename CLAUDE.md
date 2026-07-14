@@ -87,6 +87,11 @@ data/
   stages.ts          스테이지 메타 (이름, 에셋 경로, 폴백 팔레트)
 types/
   index.ts           Card, StageMeta, DexState, Settings, Phase
+public/
+  assets/…           에셋 대기 폴더 (.gitkeep만 존재, 경로 약속 참조)
+  audio/             BGM 대기 폴더
+.claude/
+  launch.json        Claude Code 브라우저 프리뷰용 dev 서버 설정
 ```
 
 ## 게임 상태머신 (Game.tsx)
