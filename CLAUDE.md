@@ -31,11 +31,12 @@ npm run lint
 
 에셋 파일이 없으면 단색/도형 플레이스홀더로 렌더링되고, 파일이 생기면 자동으로 이미지가 쓰인다 (`components/PixelImage.tsx`의 onLoad/onError 폴백).
 
-- **배경 레이어:** `public/assets/stage{1..3}/{sky,bg,water,fg}.png` — 4개 레이어를 z순서로 겹쳐 렌더링. water는 미세한 상하 움직임, sky는 아주 느린 좌우 흐름, 레이어별 패럴랙스(마우스 X에 따라 1~3px).
-- **낚시꾼:** `public/assets/fisher/{idle,bite,catch}.png` (투명 PNG, 상태별 교체)
-- **느낌표:** `public/assets/ui/exclaim.png`
-- **BGM:** `public/audio/bgm-stage{1..3}.mp3` — 스테이지 전환 시 크로스페이드.
+- **배경 레이어:** `public/assets/stage{1..3}/{sky,bg,water,fg}.png` (2752×1536) — 4개 레이어를 z순서로 겹쳐 렌더링. water는 미세한 상하 움직임, sky는 아주 느린 좌우 흐름, 레이어별 패럴랙스(마우스 X에 따라 1~3px). 레이어별 y 오프셋/스케일 보정은 `data/stages.ts`의 `layers`(dy/scale), 틈 사이 바닥색은 `backdrop`으로 조정.
+- **낚시꾼:** `public/assets/fisher/{idle,bite,catch}.png` (2048×2048 투명 PNG, 의자에 앉아 오른쪽으로 낚싯대를 드리운 포즈, 상태별 교체). 발/중심/낚싯대 끝 앵커 비율은 `components/Fisher.tsx`의 `FISHER_ANCHOR`에 정의 — 스프라이트를 다시 뽑으면 이 값만 맞추면 된다.
+- **느낌표:** `public/assets/ui/exclaim.png` (2048×2048, 머리 위 64px로 렌더)
+- **BGM:** `public/audio/bgm-stage{1..3}.mp3` — 스테이지 전환 시 크로스페이드. **전용 파일이 없으면 `public/audio/Healing_Melody.mp3`(공유 BGM)로 자동 폴백**, 그것도 없으면 무음 + 콘솔 경고 1회. 전용 파일을 넣으면 코드 수정 없이 자동 전환된다.
 - 픽셀아트 이미지에는 `image-rendering: pixelated` 적용 (`.pixelated` 클래스).
+- 낚시꾼은 fg 데크 위(화면 높이 86% 지점)에 앉고, 찌는 낚싯대 끝에서 우측 물 위로 이어진다(3/4뷰 캐스팅). 관련 상수는 `components/Game.tsx` 상단.
 
 ## 게임 메커니즘
 
@@ -103,13 +104,12 @@ public/
 
 데스크톱 우선 (마우스 전제), 최소 1024px 기준으로만 정돈.
 
-## TODO — 에셋 파일 대기 중
+## TODO — 에셋 상태 (2026-07-14 점검)
 
-아직 이미지/음원 에셋이 없다. 아래 파일이 들어오면 자동 적용됨:
+이미지 16장 + 공유 BGM 1곡 투입됨. 파일명/경로는 전부 약속과 일치. 남은 문제:
 
-- [ ] `public/assets/stage1/{sky,bg,water,fg}.png`
-- [ ] `public/assets/stage2/{sky,bg,water,fg}.png`
-- [ ] `public/assets/stage3/{sky,bg,water,fg}.png`
-- [ ] `public/assets/fisher/{idle,bite,catch}.png`
-- [ ] `public/assets/ui/exclaim.png`
-- [ ] `public/audio/bgm-stage{1,2,3}.mp3`
+- [ ] **(치명) 이미지 17장 전부 실제 알파 채널이 없음** — 투명해 보이는 체커보드 무늬가 픽셀에 구워져 있음(전 픽셀 A=255). 레이어가 서로를 가리므로 **진짜 투명 배경 PNG로 재생성/재추출 필요**. 대상: stage{1..3} 4장씩 12장, fisher 3장, ui/exclaim.png. 코드는 재생성본이 들어오면 그대로 동작하게 조정 완료.
+- [ ] 스테이지 전용 BGM 부족: `bgm-stage1.mp3`, `bgm-stage2.mp3`, `bgm-stage3.mp3` — 현재는 `Healing_Melody.mp3`를 전 스테이지 공유 재생(자동 폴백). 전용 파일을 넣으면 즉시 스테이지별 크로스페이드 활성화.
+- [ ] 에셋 재생성 후 스테이지별 `layers` 오프셋(stages.ts) 시각 재조정 — 현재 값은 stage1 실측 기준(전 스테이지 공통 적용).
+- [ ] (권장) PNG 용량 최적화 — 장당 ~5MB, 총 ~85MB라 첫 로드가 무겁다. 재생성 시 실제 렌더 크기(배경 1920 이하, 스프라이트 512²)로 뽑거나 pngquant 등으로 압축.
+- [ ] (참고) 일부 이미지 우하단에 생성 AI 워터마크(✦)가 박혀 있음 — 재생성 시 확인.
