@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 /**
  * 에셋 파일이 아직 없을 수 있는 이미지.
@@ -23,10 +23,17 @@ export default function PixelImage({
   fallback?: ReactNode;
 }) {
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading");
+  const imgRef = useRef<HTMLImageElement>(null);
 
-  // src가 바뀌면 다시 시도
+  // src가 바뀌면 다시 시도. 캐시된 이미지는 onLoad가 발화하지 않을 수 있으므로
+  // complete 상태를 직접 확인한다 (SSR 마크업 하이드레이션 직후 케이스 포함).
   useEffect(() => {
-    setStatus("loading");
+    const img = imgRef.current;
+    if (img && img.complete) {
+      setStatus(img.naturalWidth > 0 ? "ok" : "error");
+    } else {
+      setStatus("loading");
+    }
   }, [src]);
 
   return (
@@ -35,6 +42,7 @@ export default function PixelImage({
       {status !== "error" && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          ref={imgRef}
           src={src}
           alt={alt}
           draggable={false}

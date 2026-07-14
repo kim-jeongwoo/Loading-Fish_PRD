@@ -1,11 +1,13 @@
 "use client";
 
 import PixelImage from "@/components/PixelImage";
-import type { StageMeta } from "@/types";
+import type { LayerName, StageMeta } from "@/types";
 
 /**
  * 배경 4레이어(sky/bg/water/fg)를 z순서로 겹쳐 렌더링한다.
  * - 각 레이어는 화면 전체 크기 (실제 에셋은 투명 PNG 전제)
+ * - stage.layers의 dy/scale로 레이어별 y 오프셋·확대를 보정 (실물 에셋 편차 대응)
+ * - stage.backdrop이 레이어 틈 사이로 비치는 바닥색
  * - 에셋이 없으면 스테이지 팔레트 기반 단색/도형 폴백
  * - 패럴랙스: Game의 rAF 루프가 컨테이너에 --mx (-1..1) CSS 변수를 갱신
  */
@@ -14,95 +16,94 @@ export default function Scene({ stage }: { stage: StageMeta }) {
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {/* 레이어 틈 보호용 바닥색 */}
+      <div className="absolute inset-0" style={{ background: stage.backdrop }} />
+
       {/* sky */}
-      <div
-        className="absolute inset-0"
-        style={{ transform: "translateX(calc(var(--mx, 0) * -1px))" }}
-      >
-        <div className="anim-sky-drift h-full w-full">
-          <PixelImage
-            src={`${stage.assetDir}/sky.png`}
-            className="h-full w-full"
-            fallback={
-              <div className="absolute inset-0" style={{ background: p.sky }}>
-                <SkyExtras stageId={stage.id} accent={p.accent} />
-              </div>
-            }
-          />
+      <Layer stage={stage} name="sky" parallaxPx={-1} animClass="anim-sky-drift">
+        <div className="absolute inset-0" style={{ background: p.sky }}>
+          <SkyExtras stageId={stage.id} accent={p.accent} />
         </div>
-      </div>
+      </Layer>
 
       {/* bg (숲/갈대/설원 실루엣) */}
-      <div
-        className="absolute inset-0"
-        style={{ transform: "translateX(calc(var(--mx, 0) * 2px))" }}
-      >
-        <PixelImage
-          src={`${stage.assetDir}/bg.png`}
-          className="h-full w-full"
-          fallback={
-            <div className="absolute inset-x-0" style={{ top: "26%", bottom: "38%" }}>
-              <div
-                className="h-full w-full"
-                style={{
-                  background: p.bg,
-                  clipPath:
-                    "polygon(0 100%, 0 55%, 8% 30%, 16% 52%, 25% 18%, 34% 48%, 43% 25%, 52% 55%, 61% 15%, 70% 45%, 79% 28%, 88% 50%, 96% 22%, 100% 45%, 100% 100%)",
-                }}
-              />
-            </div>
-          }
-        />
-      </div>
-
-      {/* water (미세한 상하 움직임) */}
-      <div
-        className="absolute inset-0"
-        style={{ transform: "translateX(calc(var(--mx, 0) * 3px))" }}
-      >
-        <div className="anim-water-bob h-full w-full">
-          <PixelImage
-            src={`${stage.assetDir}/water.png`}
+      <Layer stage={stage} name="bg" parallaxPx={2}>
+        <div className="absolute inset-x-0" style={{ top: "26%", bottom: "38%" }}>
+          <div
             className="h-full w-full"
-            fallback={
-              <div
-                className="absolute inset-x-0 bottom-0"
-                style={{ top: "62%", background: p.water }}
-              >
-                {/* 물결 하이라이트 */}
-                <div
-                  className="absolute inset-x-0 top-0 h-[2px] opacity-60"
-                  style={{ background: p.accent }}
-                />
-                <div className="absolute left-[12%] top-[28%] h-[2px] w-16 bg-white/15" />
-                <div className="absolute left-[55%] top-[45%] h-[2px] w-24 bg-white/10" />
-                <div className="absolute left-[78%] top-[20%] h-[2px] w-12 bg-white/15" />
-                <div className="absolute left-[30%] top-[62%] h-[2px] w-20 bg-white/10" />
-              </div>
-            }
+            style={{
+              background: p.bg,
+              clipPath:
+                "polygon(0 100%, 0 55%, 8% 30%, 16% 52%, 25% 18%, 34% 48%, 43% 25%, 52% 55%, 61% 15%, 70% 45%, 79% 28%, 88% 50%, 96% 22%, 100% 45%, 100% 100%)",
+            }}
           />
         </div>
-      </div>
+      </Layer>
 
-      {/* fg (물가 앞 풀숲/얼음턱) */}
-      <div
-        className="absolute inset-0"
-        style={{ transform: "translateX(calc(var(--mx, 0) * 3px))" }}
-      >
-        <PixelImage
-          src={`${stage.assetDir}/fg.png`}
-          className="h-full w-full"
-          fallback={
-            <div
-              className="absolute inset-x-0 bottom-0 h-[9%]"
-              style={{
-                background: p.fg,
-                clipPath:
-                  "polygon(0 100%, 0 40%, 6% 15%, 13% 45%, 21% 10%, 29% 40%, 38% 20%, 47% 50%, 56% 12%, 65% 42%, 74% 18%, 83% 48%, 91% 15%, 100% 38%, 100% 100%)",
-              }}
-            />
-          }
+      {/* water (미세한 상하 움직임) */}
+      <Layer stage={stage} name="water" parallaxPx={3} animClass="anim-water-bob">
+        <div className="absolute inset-x-0 bottom-0" style={{ top: "43%", background: p.water }}>
+          {/* 물결 하이라이트 */}
+          <div
+            className="absolute inset-x-0 top-0 h-[2px] opacity-60"
+            style={{ background: p.accent }}
+          />
+          <div className="absolute left-[12%] top-[28%] h-[2px] w-16 bg-white/15" />
+          <div className="absolute left-[55%] top-[45%] h-[2px] w-24 bg-white/10" />
+          <div className="absolute left-[78%] top-[20%] h-[2px] w-12 bg-white/15" />
+          <div className="absolute left-[30%] top-[62%] h-[2px] w-20 bg-white/10" />
+        </div>
+      </Layer>
+
+      {/* fg (물가 앞 데크/풀숲) */}
+      <Layer stage={stage} name="fg" parallaxPx={3}>
+        <div
+          className="absolute inset-x-0 bottom-0 h-[9%]"
+          style={{
+            background: p.fg,
+            clipPath:
+              "polygon(0 100%, 0 40%, 6% 15%, 13% 45%, 21% 10%, 29% 40%, 38% 20%, 47% 50%, 56% 12%, 65% 42%, 74% 18%, 83% 48%, 91% 15%, 100% 38%, 100% 100%)",
+          }}
         />
+      </Layer>
+    </div>
+  );
+}
+
+/** 패럴랙스 → dy/scale 오프셋 → (선택) 애니메이션 → 이미지 순으로 감싼 레이어 */
+function Layer({
+  stage,
+  name,
+  parallaxPx,
+  animClass,
+  children,
+}: {
+  stage: StageMeta;
+  name: LayerName;
+  parallaxPx: number;
+  animClass?: string;
+  children: React.ReactNode; // 폴백 노드
+}) {
+  const tune = stage.layers[name];
+  return (
+    <div
+      className="absolute inset-0"
+      style={{ transform: `translateX(calc(var(--mx, 0) * ${parallaxPx}px))` }}
+    >
+      <div
+        className="h-full w-full"
+        style={{
+          transform: `translateY(${tune.dy}%) scale(${tune.scale})`,
+          transformOrigin: "center bottom",
+        }}
+      >
+        <div className={`h-full w-full ${animClass ?? ""}`}>
+          <PixelImage
+            src={`${stage.assetDir}/${name}.png`}
+            className="h-full w-full"
+            fallback={children}
+          />
+        </div>
       </div>
     </div>
   );

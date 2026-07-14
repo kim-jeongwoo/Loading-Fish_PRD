@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import CardPopup from "@/components/CardPopup";
 import DexPanel from "@/components/DexPanel";
-import Fisher, { type FisherState } from "@/components/Fisher";
+import Fisher, { FISHER_ANCHOR, FISHER_SIZE, type FisherState } from "@/components/Fisher";
 import PixelImage from "@/components/PixelImage";
 import Scene from "@/components/Scene";
 import SettingsPanel from "@/components/SettingsPanel";
@@ -34,8 +34,8 @@ import {
 import type { Card, DexState, Phase, Settings, StageId } from "@/types";
 
 // ── 게임 상수 ────────────────────────────────────────────
-const SHORE_Y = 0.6; // 물가 라인 (컨테이너 높이 비율)
-const BOBBER_Y = 0.74; // 찌가 뜨는 높이
+// 낚시꾼은 fg 데크(화면 하단 81%~) 위에 앉고, 찌는 데크 너머 물 위(3/4뷰)에 뜬다.
+const DOCK_Y = 0.86; // 낚시꾼 발(의자 다리) y — fg 데크 보드 위
 const CAST_STILL_MS = 900; // 이만큼 멈추면 자동 캐스팅
 const BITE_MIN_MS = 5000; // 입질 최소 대기
 const BITE_MAX_MS = 15000; // 입질 최대 대기
@@ -43,7 +43,14 @@ const BITE_WINDOW_MS = 2500; // 입질 후 클릭 허용 시간
 const CATCH_ANIM_MS = 900; // 카드 떠오르는 연출 시간
 const RECAST_DELAY_MS = 1500; // 팝업 닫은 뒤 재캐스팅까지
 const MOVE_CANCEL_PX = 90; // 이만큼 벗어나면 줄 걷기
-const BOBBER_OFFSET_X = 26; // 낚시꾼 기준 찌 위치
+
+// 스프라이트 앵커에서 계산한 화면 px 오프셋 (낚시꾼 중심 x / 발 y 기준)
+const FISHER_LEFT = FISHER_ANCHOR.centerX * FISHER_SIZE; // 중심 → 박스 좌측
+const FEET_OFFSET = FISHER_ANCHOR.feet * FISHER_SIZE; // 발 → 박스 상단
+const ROD_TIP_DX = (FISHER_ANCHOR.rodTipX - FISHER_ANCHOR.centerX) * FISHER_SIZE; // 낚싯대 끝 x
+const ROD_TIP_UP = (FISHER_ANCHOR.feet - FISHER_ANCHOR.rodTipY) * FISHER_SIZE; // 낚싯대 끝은 발보다 위
+const BOBBER_DX = 130; // 찌: 낚시꾼 중심에서 오른쪽(호수 방향)으로
+const BOBBER_UP = 58; // 찌: 발보다 살짝 위 = 데크 상단 너머 수면
 
 export default function Game() {
   // ── React 상태 (렌더링용) ──────────────────────────────
@@ -101,8 +108,8 @@ export default function Game() {
     if (!el) return;
     rippleKeyRef.current += 1;
     setRipple({
-      x: pos.current.castX + BOBBER_OFFSET_X,
-      y: el.clientHeight * BOBBER_Y,
+      x: pos.current.fisherX + BOBBER_DX,
+      y: el.clientHeight * DOCK_Y - BOBBER_UP + 6,
       key: rippleKeyRef.current,
     });
   }, []);
@@ -153,8 +160,8 @@ export default function Game() {
     const el = containerRef.current;
     rippleKeyRef.current += 1;
     setRise({
-      x: pos.current.castX + BOBBER_OFFSET_X,
-      y: el ? el.clientHeight * BOBBER_Y : 400,
+      x: pos.current.fisherX + BOBBER_DX,
+      y: el ? el.clientHeight * DOCK_Y - BOBBER_UP : 400,
       key: rippleKeyRef.current,
     });
 
@@ -261,6 +268,7 @@ export default function Game() {
   useEffect(() => clearTimers, [clearTimers]);
 
   // ── rAF 루프: lerp 이동 · 패럴랙스 · 찌/낚싯줄 · 자동 캐스팅 ──
+  // 탭이 숨겨지면 브라우저가 rAF를 멈추므로 게임도 자연스럽게 일시정지된다 (의도된 동작).
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
@@ -268,7 +276,7 @@ export default function Game() {
       raf = requestAnimationFrame(loop);
       const el = containerRef.current;
       if (!el) return;
-      const dt = Math.min(50, t - last);
+      const dt = Math.min(50, Math.max(0, t - last)); // 탭 복귀 등 큰 점프는 50ms로 클램프
       last = t;
       const w = el.clientWidth;
       const h = el.clientHeight;
@@ -279,31 +287,34 @@ export default function Game() {
       // 마우스 감도 = lerp 계수 (프레임 시간 보정)
       const k = Math.min(1, settingsRef.current.sensitivity * (dt / 16.7));
       p.fisherX += (p.targetX - p.fisherX) * k;
-      p.fisherX = Math.max(50, Math.min(w - 50, p.fisherX)); // 물가 라인 범위 제한
+      // 데크(물가 라인) 위에서만 이동 — 스프라이트와 찌가 화면 밖으로 안 나가게
+      p.fisherX = Math.max(FISHER_LEFT + 12, Math.min(w - (BOBBER_DX + 24), p.fisherX));
 
-      const shoreY = h * SHORE_Y;
+      const feetY = h * DOCK_Y;
       if (fisherRef.current) {
-        fisherRef.current.style.transform = `translate(${p.fisherX - 24}px, ${shoreY - 64}px)`;
+        fisherRef.current.style.transform = `translate(${p.fisherX - FISHER_LEFT}px, ${
+          feetY - FEET_OFFSET
+        }px)`;
       }
 
       // 패럴랙스: 마우스 X → --mx (-1..1), 레이어별 1~3px
       el.style.setProperty("--mx", ((p.targetX / w) * 2 - 1).toFixed(3));
 
-      // 찌 + 낚싯줄
+      // 찌 + 낚싯줄 (찌는 낚싯대 끝을 따라다닌다 — 줄이 항상 이어지도록)
       const ph = phaseRef.current;
-      const bobberOn = ph === "waiting" || ph === "bite" || ph === "catch";
-      const bx = p.castX + BOBBER_OFFSET_X;
-      const by = h * BOBBER_Y;
+      const bobberOn = ph === "waiting" || ph === "bite";
+      const bx = p.fisherX + BOBBER_DX;
+      const by = feetY - BOBBER_UP;
       if (bobberRef.current) {
         bobberRef.current.style.opacity = bobberOn ? "1" : "0";
-        bobberRef.current.style.transform = `translate(${bx - 7}px, ${by - 10}px)`;
+        bobberRef.current.style.transform = `translate(${bx - 9}px, ${by - 12}px)`;
       }
       if (lineRef.current) {
         lineRef.current.style.opacity = bobberOn ? "0.8" : "0";
-        lineRef.current.setAttribute("x1", String(p.fisherX + 22));
-        lineRef.current.setAttribute("y1", String(shoreY - 52));
+        lineRef.current.setAttribute("x1", String(p.fisherX + ROD_TIP_DX));
+        lineRef.current.setAttribute("y1", String(feetY - ROD_TIP_UP));
         lineRef.current.setAttribute("x2", String(bx));
-        lineRef.current.setAttribute("y2", String(by - 4));
+        lineRef.current.setAttribute("y2", String(by - 6));
       }
 
       // 잠시 멈추면 자동 캐스팅
@@ -365,14 +376,20 @@ export default function Game() {
       <div ref={fisherRef} className="pointer-events-none absolute left-0 top-0 z-10 will-change-transform">
         <div className="relative">
           {phase === "bite" && (
-            <div className="anim-exclaim-pop absolute -top-12 left-1/2 h-10 w-10 -translate-x-1/2">
+            <div
+              className="anim-exclaim-pop absolute h-16 w-16"
+              style={{
+                left: FISHER_LEFT - 32, // 머리 중심 정렬
+                top: FISHER_ANCHOR.headTopY * FISHER_SIZE - 68, // 머리 위
+              }}
+            >
               <PixelImage
                 src="/assets/ui/exclaim.png"
                 alt="!"
                 fit="contain"
                 className="h-full w-full"
                 fallback={
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-[#14243a] bg-amber-300 text-2xl font-black text-[#14243a] shadow-lg">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-lg border-2 border-[#14243a] bg-amber-300 text-4xl font-black text-[#14243a] shadow-lg">
                     !
                   </div>
                 }
@@ -390,8 +407,8 @@ export default function Game() {
         style={{ opacity: 0 }}
       >
         <div className={phase === "bite" ? "anim-bobber-shake" : "anim-bobber-idle"}>
-          <div className="h-2 w-3.5 rounded-t-full bg-rose-500" />
-          <div className="h-2 w-3.5 rounded-b-full bg-white/90" />
+          <div className="h-2.5 w-[18px] rounded-t-full bg-rose-500" />
+          <div className="h-2.5 w-[18px] rounded-b-full bg-white/90" />
         </div>
       </div>
 
