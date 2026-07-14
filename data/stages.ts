@@ -69,6 +69,42 @@ export const STAGES: StageMeta[] = [
       accent: "#a8d8ff",
     },
   },
+  {
+    id: 4,
+    name: "용암 낚시터",
+    subtitle: "뜨거운 코드일수록 식혀서 만진다",
+    assetDir: "/assets/stage4",
+    backdrop: "#3a0e08",
+    // 수면(용암) 밴드는 scene.png 실측값 — 용암 호수 0.44~0.72, 앞쪽 돌 플랫폼 제외
+    scene: {
+      src: "/assets/stage4/scene.png",
+      waterTop: 0.46,
+      waterBottom: 0.7,
+    },
+    palette: {
+      sky: "linear-gradient(180deg, #4a0d12 0%, #7a1a0e 60%, #a8330d 100%)",
+      water: "#f5720c",
+      accent: "#ffb347",
+    },
+  },
+  {
+    id: 5,
+    name: "구름 위 초승달 낚시터",
+    subtitle: "가장 높은 곳에서, 가장 차분한 코드를",
+    assetDir: "/assets/stage5",
+    backdrop: "#0b1030",
+    // 수면(구름바다) 밴드는 scene.png 실측값 — 0.43부터 구름, 하단 뭉게구름 앞 0.84까지
+    scene: {
+      src: "/assets/stage5/scene.png",
+      waterTop: 0.46,
+      waterBottom: 0.84,
+    },
+    palette: {
+      sky: "linear-gradient(180deg, #05081f 0%, #101838 60%, #26305c 100%)",
+      water: "#d8d2c4",
+      accent: "#ffe9a8",
+    },
+  },
 ];
 
 export function getStage(id: number): StageMeta {

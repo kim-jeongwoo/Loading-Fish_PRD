@@ -1,6 +1,6 @@
 export type CardType = "tip" | "bad";
 export type Rarity = "common" | "rare";
-export type StageId = 1 | 2 | 3;
+export type StageId = 1 | 2 | 3 | 4 | 5;
 
 export interface Card {
   id: string;
@@ -45,7 +45,7 @@ export interface StageMeta {
     waterTop: number;
     waterBottom: number;
   };
-  /** 배경 생동감 장식 (스테이지1만, 2·3은 TODO) */
+  /** 배경 생동감 장식 (스테이지1만, 2~5는 TODO) */
   deco?: SceneDeco;
   /** 에셋 로드 실패 시 폴백 팔레트 */
   palette: {
