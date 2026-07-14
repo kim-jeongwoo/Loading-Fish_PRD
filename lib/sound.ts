@@ -107,6 +107,24 @@ export function playRelease() {
   noiseBurst(0.2, 1200, 0.08, 0.32); // 첨벙 하고 돌아가는 소리
 }
 
+/** 버튼 클릭 퐁당 (물방울) */
+export function playPop() {
+  tone(620, 0.11, { type: "sine", gain: 0.16, slideTo: 240 });
+  noiseBurst(0.06, 2200, 0.06, 0.01);
+}
+
+/** 도감 책 페이지 넘김 */
+export function playPageFlip() {
+  noiseBurst(0.1, 2600, 0.12);
+  noiseBurst(0.08, 1300, 0.09, 0.05);
+}
+
+/** 키보드 타건 한 번 (인트로 타이핑 연출용, 호출부에서 랜덤 간격 반복) */
+export function playKeyTick() {
+  tone(1500 + Math.random() * 900, 0.03, { type: "square", gain: 0.035 });
+  noiseBurst(0.02, 3500, 0.03);
+}
+
 /** 스테이지 해금 팡파르 */
 export function playUnlock() {
   const notes = [523.25, 659.25, 783.99, 1046.5];

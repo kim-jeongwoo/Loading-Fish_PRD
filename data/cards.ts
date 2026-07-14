@@ -409,6 +409,20 @@ export const CARDS: Card[] = [
   },
 ];
 
+// fishId 자동 부여 — 스테이지별로 꿀팁 8종은 fish1~4에 2장씩, 나쁜습관 4종은
+// fish5~6에 2장씩 매핑한다. 이미지는 /assets/stage{n}/fish/{fishId}.png
+// (스테이지1만 존재, 2·3은 이모지 폴백으로 렌더).
+for (const stage of [1, 2, 3]) {
+  const tips = CARDS.filter((c) => c.stage === stage && c.type === "tip");
+  const bads = CARDS.filter((c) => c.stage === stage && c.type === "bad");
+  tips.forEach((c, i) => {
+    c.fishId = `fish${Math.floor(i / 2) + 1}`;
+  });
+  bads.forEach((c, i) => {
+    c.fishId = `fish${Math.floor(i / 2) + 5}`;
+  });
+}
+
 export function cardsOfStage(stage: number): Card[] {
   return CARDS.filter((c) => c.stage === stage);
 }
