@@ -1,0 +1,311 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import PixelImage from "@/components/PixelImage";
+import { countTips, growthFor, type GrowthTier } from "@/data/growth";
+import { initAudio, playKeyTick, playSplash } from "@/lib/sound";
+import { loadDex, loadFlags, saveFlags } from "@/lib/storage";
+
+/**
+ * 인트로 방 레이아웃 — room-tier1.png(2752x1536) 실측 비율.
+ * tier2도 같은 구도로 생성되어 공유한다 (어긋나면 tier별로 분리할 것).
+ */
+const ROOM = {
+  /** 창문 유리 영역 (틴트/별 오버레이) */
+  window: { x: 0.34, y: 0.045, w: 0.35, h: 0.44 },
+  /** 모니터 화면 영역 (에러 팝업/깜빡임/클릭 히트박스) */
+  monitor: { x: 0.7, y: 0.33, w: 0.155, h: 0.175 },
+  /** 개발자 스프라이트: 중심 x, 바닥 y, 높이 (화면 비율) */
+  dev: { cx: 0.565, bottom: 0.86, h: 0.5 },
+  /** 분노 말풍선 위치 */
+  speech: { x: 0.62, y: 0.22 },
+  /** 꿈 구름 말풍선 위치/크기 */
+  dream: { x: 0.3, y: 0.13, w: 260 },
+  /** 경고 삼각형 (모니터 위) */
+  warn: { x: 0.77, y: 0.24 },
+};
+
+type IntroPhase = "typing" | "errors" | "angry" | "sleep" | "dream" | "awake";
+
+/**
+ * 인트로 시퀀스 — 개발자의 방.
+ * mode "first": 타이핑 → 에러 → 분노 (반복, 저녁→밤 전환) → 잠듦 → 꿈 말풍선 클릭 → 낚시터.
+ * mode "wake": 꿈에서 깬 아침 방 — 모니터를 클릭하면 다시 꿈으로.
+ * 에러 반복 횟수/방 tier/포즈는 성장 테이블(data/growth.ts)이 결정.
+ */
+export default function Intro({
+  mode,
+  onEnterDream,
+}: {
+  mode: "first" | "wake";
+  onEnterDream: () => void;
+}) {
+  const [growth, setGrowth] = useState<GrowthTier | null>(null);
+  const [phase, setPhase] = useState<IntroPhase>(mode === "wake" ? "awake" : "typing");
+  const [cycle, setCycle] = useState(0); // 에러→분노 반복 카운트 (밤 전환 진행도)
+  const [canSkip, setCanSkip] = useState(false);
+  const [leaving, setLeaving] = useState(false); // 꿈 진입 전환 연출
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const after = useCallback((ms: number, fn: () => void) => {
+    timers.current.push(setTimeout(fn, ms));
+  }, []);
+
+  // 성장 상태 로드 (방 tier / 포즈 / 에러 빈도)
+  useEffect(() => {
+    setGrowth(growthFor(countTips(loadDex())));
+    setCanSkip(loadFlags().seenIntro && mode === "first");
+    const list = timers.current;
+    return () => list.forEach(clearTimeout);
+  }, [mode]);
+
+  // 시네마틱 타임라인
+  useEffect(() => {
+    if (!growth || mode !== "first") return;
+    if (phase === "typing") after(2200, () => setPhase("errors"));
+    else if (phase === "errors") after(2400, () => setPhase("angry"));
+    else if (phase === "angry")
+      after(1800, () => {
+        const next = cycle + 1;
+        setCycle(next);
+        if (next >= growth.errorBursts) setPhase("sleep");
+        else setPhase("errors");
+      });
+    else if (phase === "sleep") after(1400, () => setPhase("dream"));
+  }, [phase, growth, cycle, mode, after]);
+
+  // 타이핑 효과음 (오디오는 사용자 제스처 후에만 들림 — 재방문/스킵 이후용)
+  useEffect(() => {
+    if (phase !== "typing" && phase !== "awake") return;
+    const t = setInterval(() => playKeyTick(), 110 + Math.random() * 90);
+    return () => clearInterval(t);
+  }, [phase]);
+
+  const enterDream = () => {
+    initAudio();
+    playSplash();
+    saveFlags({ ...loadFlags(), seenIntro: true });
+    setLeaving(true);
+    setTimeout(onEnterDream, 700);
+  };
+
+  if (!growth) return <div className="h-screen w-screen bg-[#14100c]" />;
+
+  const devSrc =
+    phase === "angry"
+      ? "dev-angry"
+      : phase === "sleep" || phase === "dream"
+        ? "dev-sleep"
+        : phase === "awake"
+          ? `dev-${growth.devPose}`
+          : "dev-typing";
+
+  /** 밤 전환 진행도 0..1 (에러 사이클이 돌수록 밤이 깊어진다) */
+  const night =
+    phase === "sleep" || phase === "dream"
+      ? 1
+      : growth.errorBursts > 0
+        ? Math.min(1, cycle / growth.errorBursts)
+        : 0;
+
+  return (
+    <main className="cursor-pixel-arrow relative h-screen w-screen select-none overflow-hidden bg-[#14100c]">
+      {/* 방 배경 (성장 tier) */}
+      <PixelImage
+        src={`/assets/intro/room-tier${growth.room}.png`}
+        className="absolute inset-0 h-full w-full"
+        fallback={<div className="absolute inset-0 bg-[#2a2018]" />}
+      />
+
+      {/* 창문 틴트: 저녁 주황 → 밤 남색 (awake는 아침 밝게) */}
+      <div
+        className="absolute transition-opacity duration-[2500ms]"
+        style={{
+          left: `${ROOM.window.x * 100}%`,
+          top: `${ROOM.window.y * 100}%`,
+          width: `${ROOM.window.w * 100}%`,
+          height: `${ROOM.window.h * 100}%`,
+          background:
+            phase === "awake"
+              ? "linear-gradient(180deg, rgba(255,240,190,0.35), rgba(255,220,150,0.15))"
+              : "rgb(10, 16, 48)",
+          opacity: phase === "awake" ? 1 : night * 0.72,
+        }}
+      >
+        {/* 밤이 되면 별 반짝임 */}
+        {night > 0.6 &&
+          phase !== "awake" &&
+          [
+            ["18%", "14%"],
+            ["42%", "8%"],
+            ["66%", "18%"],
+            ["82%", "10%"],
+            ["30%", "26%"],
+            ["58%", "30%"],
+          ].map(([left, top], i) => (
+            <div
+              key={i}
+              className="anim-twinkle absolute h-1 w-1 rounded-full bg-[#fff3c4]"
+              style={{ left, top, animationDelay: `${i * 0.5}s` }}
+            />
+          ))}
+      </div>
+
+      {/* 수면 시 방 조명 톤 다운 */}
+      <div
+        className="pointer-events-none absolute inset-0 bg-[#050814] transition-opacity duration-1000"
+        style={{ opacity: phase === "sleep" || phase === "dream" ? 0.38 : 0 }}
+      />
+
+      {/* 개발자 스프라이트 */}
+      <div
+        className={phase === "typing" || phase === "awake" ? "anim-typing-bob absolute" : "absolute"}
+        style={{
+          left: `calc(${ROOM.dev.cx * 100}% - ${ROOM.dev.h * 50}vh)`,
+          bottom: `${(1 - ROOM.dev.bottom) * 100}%`,
+          width: `${ROOM.dev.h * 100}vh`,
+          height: `${ROOM.dev.h * 100}vh`,
+        }}
+      >
+        <PixelImage
+          src={`/assets/intro/${devSrc}.png`}
+          fit="contain"
+          className="h-full w-full"
+          fallback={<div className="mx-auto mt-[30%] h-1/2 w-1/3 rounded bg-[#5a4630]" />}
+        />
+      </div>
+
+      {/* 모니터: 에러 팝업 연출 */}
+      <div
+        className="absolute"
+        style={{
+          left: `${ROOM.monitor.x * 100}%`,
+          top: `${ROOM.monitor.y * 100}%`,
+          width: `${ROOM.monitor.w * 100}%`,
+          height: `${ROOM.monitor.h * 100}%`,
+        }}
+      >
+        {/* 화면 미세 깜빡임 */}
+        <div className="anim-monitor-flicker absolute inset-0 bg-[#9fffb0]" />
+        {phase === "errors" &&
+          [0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="anim-error-pop absolute rounded-sm border border-red-300 bg-red-600/90 px-1 py-0.5 text-[8px] font-bold leading-tight text-white shadow"
+              style={{
+                left: `${8 + i * 18}%`,
+                top: `${12 + i * 22}%`,
+                animationDelay: `${i * 0.55}s`,
+              }}
+            >
+              ✕ ERROR
+              <div className="h-1 w-14 bg-red-300/60" />
+            </div>
+          ))}
+        {/* 아침(awake): 모니터 hover 하이라이트 + 클릭으로 꿈 재진입 */}
+        {phase === "awake" && (
+          <button
+            onClick={enterDream}
+            aria-label="모니터"
+            className="group absolute -inset-2 rounded-md"
+          >
+            <span className="absolute inset-0 rounded-md bg-[#fff8d0] opacity-0 transition-opacity duration-200 group-hover:opacity-25" />
+            <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-black/60 px-2 py-0.5 text-[11px] text-[#f5ecd7] opacity-0 transition-opacity group-hover:opacity-100">
+              다시 코딩하러… (클릭)
+            </span>
+          </button>
+        )}
+      </div>
+
+      {/* 모니터 위 경고 삼각형 */}
+      {phase === "errors" && (
+        <div
+          className="anim-exclaim-pop absolute"
+          style={{ left: `${ROOM.warn.x * 100}%`, top: `${ROOM.warn.y * 100}%` }}
+        >
+          <div className="relative">
+            <div className="h-0 w-0 border-b-[30px] border-l-[18px] border-r-[18px] border-b-red-500 border-l-transparent border-r-transparent" />
+            <span className="absolute left-1/2 top-[9px] -translate-x-1/2 text-sm font-black text-white">
+              !
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* 분노 말풍선 */}
+      {phase === "angry" && (
+        <div
+          className="anim-exclaim-pop absolute"
+          style={{ left: `${ROOM.speech.x * 100}%`, top: `${ROOM.speech.y * 100}%` }}
+        >
+          <div className="relative rounded-lg border-4 border-[#3b2413] bg-[#fdf7e3] px-4 py-2 text-lg font-black tracking-widest text-red-600 shadow-[4px_4px_0_rgba(0,0,0,0.3)]">
+            @#$%&amp;!
+            <div className="absolute -bottom-3 left-5 h-0 w-0 border-l-[10px] border-r-[4px] border-t-[12px] border-l-transparent border-r-transparent border-t-[#3b2413]" />
+          </div>
+        </div>
+      )}
+
+      {/* 꿈 구름 말풍선 (클릭 → 낚시터) */}
+      {phase === "dream" && (
+        <button
+          onClick={enterDream}
+          className="anim-float-slow absolute"
+          style={{ left: `${ROOM.dream.x * 100}%`, top: `${ROOM.dream.y * 100}%`, width: ROOM.dream.w }}
+          aria-label="꿈으로 들어가기"
+        >
+          <div className="relative">
+            {/* 뭉게구름 (원 겹치기) */}
+            <div className="relative h-32 w-full">
+              <div className="absolute left-[8%] top-6 h-20 w-24 rounded-full border-4 border-[#b9c7dd] bg-[#f4f7ff]" />
+              <div className="absolute left-[32%] top-0 h-24 w-32 rounded-full border-4 border-[#b9c7dd] bg-[#f4f7ff]" />
+              <div className="absolute right-[6%] top-8 h-16 w-24 rounded-full border-4 border-[#b9c7dd] bg-[#f4f7ff]" />
+              <div className="absolute inset-x-[14%] top-10 h-16 rounded-full bg-[#f4f7ff]" />
+              <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-5xl">
+                🎣
+              </span>
+              <span className="anim-twinkle absolute right-[12%] top-1 text-xl">✨</span>
+            </div>
+            {/* 꼬리 방울 */}
+            <div className="absolute -bottom-4 left-[62%] h-4 w-4 rounded-full border-2 border-[#b9c7dd] bg-[#f4f7ff]" />
+            <div className="absolute -bottom-9 left-[68%] h-2.5 w-2.5 rounded-full border-2 border-[#b9c7dd] bg-[#f4f7ff]" />
+            <p className="anim-twinkle mt-5 text-center text-xs font-semibold text-[#f5ecd7] drop-shadow">
+              클릭해서 꿈속 낚시터로…
+            </p>
+          </div>
+        </button>
+      )}
+
+      {/* 잠듦 zZ */}
+      {(phase === "sleep" || phase === "dream") && (
+        <div
+          className="anim-float-slow absolute text-2xl font-black text-[#cdd8f0] drop-shadow"
+          style={{ left: `${ROOM.dev.cx * 100 + 6}%`, top: "40%" }}
+        >
+          z <span className="text-lg">z</span> <span className="text-sm">z</span>
+        </div>
+      )}
+
+      {/* 건너뛰기 (재방문 시) */}
+      {canSkip && phase !== "dream" && phase !== "awake" && (
+        <button
+          onClick={() => {
+            setCycle(99);
+            setPhase("dream");
+          }}
+          className="absolute bottom-4 right-4 rounded-lg bg-black/50 px-3 py-2 text-sm font-semibold text-[#f5ecd7] backdrop-blur-sm hover:bg-black/70"
+        >
+          건너뛰기 ≫
+        </button>
+      )}
+
+      {/* 꿈 진입 전환 (물결 페이드) */}
+      <div
+        className={`pointer-events-none absolute inset-0 bg-[#1d4e64] transition-opacity duration-700 ${
+          leaving ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        <div className="anim-water-shimmer absolute inset-0" />
+      </div>
+    </main>
+  );
+}
