@@ -12,7 +12,7 @@ import Tutorial from "@/components/Tutorial";
 import { cardsOfStage } from "@/data/cards";
 import { getStage, UNLOCK_COUNT, WAKE_CATCH_COUNT } from "@/data/stages";
 import { bgm } from "@/lib/bgm";
-import { drawCard, drawItem } from "@/lib/gacha";
+import { drawCard, drawItem, ITEM_IDS } from "@/lib/gacha";
 import {
   initAudio,
   playAcquire,
@@ -160,6 +160,11 @@ export default function Game({ onWake }: { onWake: () => void }) {
     const wait = BITE_MIN_MS + Math.random() * (BITE_MAX_MS - BITE_MIN_MS);
     biteTimer.current = setTimeout(() => {
       if (phaseRef.current !== "waiting") return;
+      // 낚시꾼이 UI 뒤에 숨어 있으면 입질을 미룬다 (hover 해제 시 재예약)
+      if (uiHoverRef.current) {
+        biteTimer.current = null;
+        return;
+      }
       go("bite");
       playExclaim();
       playSplash(true);
@@ -185,7 +190,8 @@ export default function Game({ onWake }: { onWake: () => void }) {
     const w = el.clientWidth;
     const h = el.clientHeight;
     const p = pos.current;
-    if (!nearWater(p.fisherY, h)) {
+    // 수면에서 멀거나 낚시꾼이 UI 뒤에 숨어 있으면 캐스팅하지 않는다
+    if (!nearWater(p.fisherY, h) || uiHoverRef.current) {
       if (ph === "cooldown") go("idle");
       return;
     }
@@ -375,11 +381,49 @@ export default function Game({ onWake }: { onWake: () => void }) {
     bandRef.current = { top: meta.scene.waterTop, bottom: meta.scene.waterBottom };
   }, [stage]);
 
+  // 스프라이트 예열 — 첫 입질/캐치 순간 포즈 PNG가 아직 로드 전이라
+  // 폴백 도형이 번쩍이는 문제 방지 (bite/catch/느낌표/아이템/물고기)
+  useEffect(() => {
+    const meta = getStage(stage);
+    const urls = [
+      "/assets/fisher/idle.png",
+      "/assets/fisher/bite.png",
+      "/assets/fisher/catch.png",
+      "/assets/ui/exclaim.png",
+      ...ITEM_IDS.map((i) => `/assets/items/${i}.png`),
+      ...Array.from({ length: 6 }, (_, i) => `${meta.assetDir}/fish/fish${i + 1}.png`),
+    ];
+    for (const u of urls) {
+      const img = new Image();
+      img.src = u;
+    }
+  }, [stage]);
+
   const fisherState: FisherState =
     phase === "bite" ? "bite" : phase === "catch" || phase === "popup" ? "catch" : "idle";
   useEffect(() => {
     fisherStateRef.current = fisherState;
   }, [fisherState]);
+
+  // UI hover 동안 입질 일시정지 (버그 4): 낚시꾼이 숨어 클릭할 수 없는 상태라
+  // 진행 중 입질은 조용히 되돌리고, 예약된 입질은 취소했다가 벗어나면 재예약
+  useEffect(() => {
+    if (uiHover) {
+      if (phaseRef.current === "bite") {
+        if (biteWindow.current) {
+          clearTimeout(biteWindow.current);
+          biteWindow.current = null;
+        }
+        go("waiting");
+      }
+      if (biteTimer.current) {
+        clearTimeout(biteTimer.current);
+        biteTimer.current = null;
+      }
+    } else if (phaseRef.current === "waiting" && !biteTimer.current) {
+      scheduleBite();
+    }
+  }, [uiHover, go, scheduleBite]);
 
   useEffect(() => clearTimers, [clearTimers]);
 
@@ -442,7 +486,13 @@ export default function Game({ onWake }: { onWake: () => void }) {
 
       const inWater = nearWater(p.fisherY, h);
       if (ph === "idle") {
-        if (Math.abs(p.targetX - p.fisherX) < 4 && Math.abs(p.targetY - p.fisherY) < 4 && inWater) {
+        // UI 위(낚시꾼 숨김)에서는 자동 캐스팅하지 않는다
+        if (
+          !uiHoverRef.current &&
+          Math.abs(p.targetX - p.fisherX) < 4 &&
+          Math.abs(p.targetY - p.fisherY) < 4 &&
+          inWater
+        ) {
           p.stillMs += dt;
           if (p.stillMs >= CAST_STILL_MS) {
             p.stillMs = 0;
@@ -470,15 +520,18 @@ export default function Game({ onWake }: { onWake: () => void }) {
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = containerRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
-    pos.current.targetX = e.clientX - rect.left;
-    pos.current.targetY = e.clientY - rect.top;
-    // 인터랙티브 UI 위에서는 낚시꾼 → 화살표 커서 전환
+    // 인터랙티브 UI 위에서는 낚시꾼 → 화살표 커서 전환.
+    // 이때 낚시꾼 목표 좌표는 갱신하지 않는다 — 낚시꾼(과 캐스팅된 줄/바늘)이
+    // 제자리에 머물러 줄 걷기가 오발되지 않게 (버그 4).
     const overUI = !!(e.target as Element | null)?.closest?.("[data-ui]");
     if (overUI !== uiHoverRef.current) {
       uiHoverRef.current = overUI;
       setUiHover(overUI);
     }
+    if (overUI) return;
+    const rect = el.getBoundingClientRect();
+    pos.current.targetX = e.clientX - rect.left;
+    pos.current.targetY = e.clientY - rect.top;
   };
 
   const onPointerDown = () => {
