@@ -19,3 +19,6 @@ npm-debug.log*
 
 # vercel
 .vercel
+
+# 도구 상태 (oh-my-claudecode)
+.omc/
