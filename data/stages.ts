@@ -1,19 +1,17 @@
 import type { StageMeta } from "@/types";
 
 /**
- * 레이어 튜닝 기준 (stage1 실물 측정, 2752x1536 캔버스 기준):
- * - sky: 위 0%~67%에 콘텐츠, 아래로 페이드 → 오프셋 불필요
- * - bg: 27%~68%에 원경(숲/오두막/호수) → 오프셋 불필요
- * - water: 41.5%~67.7%에 수면 띠 → +19% 내려서 60.5%~86.7%가 되게
- *   (bg의 물가선 아래부터 fg 데크 상단 밑까지 물이 이어지도록)
- * - fg: 81%~100%에 낚시 데크 → 오프셋 불필요
- * 세 스테이지가 같은 프롬프트 템플릿이라 우선 동일 값 적용.
- * 에셋 재생성 후 스테이지별로 시각 확인하며 미세 조정할 것.
+ * 레이어 튜닝 — 크로마키 제거 후 알파 밴드 실측값 기준 (2752x1536 캔버스, 세로 %):
+ *   stage1: sky 0-68, bg 36-69, water 42-69, fg(데크) 83-100
+ *   stage2: sky 0-51, bg 30-57, water 50-100(바닥까지), fg 78-100
+ *   stage3: sky 0-66, bg 33-66, water 45-66, fg 83-100
+ * water는 bg 물가선~fg 데크 상단(찌가 뜨는 76~81% 구간 포함)을 덮도록 내린다:
+ *   stage1 +19% → 61~88, stage2 0%(원본이 이미 채움), stage3 +21% → 66~87.
  */
 const DEFAULT_LAYERS: StageMeta["layers"] = {
   sky: { dy: 0, scale: 1 },
   bg: { dy: 0, scale: 1 },
-  water: { dy: 19, scale: 1 },
+  water: { dy: 0, scale: 1 },
   fg: { dy: 0, scale: 1 },
 };
 
@@ -24,7 +22,7 @@ export const STAGES: StageMeta[] = [
     subtitle: "로그를 읽을 줄 아는 자, 버그를 낚는다",
     assetDir: "/assets/stage1",
     backdrop: "#1d4e64",
-    layers: { ...DEFAULT_LAYERS },
+    layers: { ...DEFAULT_LAYERS, water: { dy: 19, scale: 1 } },
     palette: {
       sky: "linear-gradient(180deg, #8ecae6 0%, #c9ecf7 70%, #e8f6e8 100%)",
       bg: "linear-gradient(180deg, #4f8a5b 0%, #38653f 100%)",
@@ -54,7 +52,7 @@ export const STAGES: StageMeta[] = [
     subtitle: "좋은 습관은 얼음장 아래에서도 자란다",
     assetDir: "/assets/stage3",
     backdrop: "#10243c",
-    layers: { ...DEFAULT_LAYERS },
+    layers: { ...DEFAULT_LAYERS, water: { dy: 21, scale: 1 } },
     palette: {
       sky: "linear-gradient(180deg, #0b1030 0%, #1b2a52 70%, #2b3f6b 100%)",
       bg: "linear-gradient(180deg, #9db4cc 0%, #5c7693 100%)",
