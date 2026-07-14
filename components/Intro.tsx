@@ -2,28 +2,67 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import PixelImage from "@/components/PixelImage";
-import { countTips, growthFor, type GrowthTier } from "@/data/growth";
-import { initAudio, playKeyTick, playSplash } from "@/lib/sound";
-import { loadDex, loadFlags, saveFlags } from "@/lib/storage";
+import SettingsPanel from "@/components/SettingsPanel";
+import { burstsFor, growthFor, type GrowthTier } from "@/data/growth";
+import { bgm } from "@/lib/bgm";
+import { initAudio, playKeyTick, playSplash, setSfxVolume } from "@/lib/sound";
+import {
+  DEFAULT_SETTINGS,
+  loadFlags,
+  loadSettings,
+  loadStageState,
+  saveFlags,
+  saveSettings,
+} from "@/lib/storage";
+import type { Settings } from "@/types";
+
+/** 보유한 방 이미지 범위 — 성장 tier가 이를 넘어도 여기로 클램프한다 (버그 1-3 방어) */
+const MAX_ROOM_TIER = 5;
+
+interface RoomLayout {
+  /** 창문 유리 영역 (틴트/별 오버레이) */
+  window: { x: number; y: number; w: number; h: number };
+  /** 모니터 화면 영역 (에러 팝업/깜빡임/글로우/클릭 히트박스) */
+  monitor: { x: number; y: number; w: number; h: number };
+  /** 개발자 스프라이트: 중심 x, 바닥 y, 높이 (화면 비율) */
+  dev: { cx: number; bottom: number; h: number };
+  /** 분노 말풍선 위치 */
+  speech: { x: number; y: number };
+  /** 꿈 구름 말풍선 위치/크기 */
+  dream: { x: number; y: number; w: number };
+  /** 경고 삼각형 (모니터 위) */
+  warn: { x: number; y: number };
+}
 
 /**
- * 인트로 방 레이아웃 — room-tier1.png(2752x1536) 실측 비율.
- * tier2도 같은 구도로 생성되어 공유한다 (어긋나면 tier별로 분리할 것).
+ * 방 레이아웃 실측치 (room-tier{n}.png, 2752x1536).
+ * tier1~4는 같은 구도(모니터 우측/의자 중앙)를 공유하고, tier5만 구도가 다르다
+ * (책상이 우측 끝, 두 모니터, 의자가 더 오른쪽).
  */
-const ROOM = {
-  /** 창문 유리 영역 (틴트/별 오버레이) */
+const ROOM_BASE: RoomLayout = {
   window: { x: 0.34, y: 0.045, w: 0.35, h: 0.44 },
-  /** 모니터 화면 영역 (에러 팝업/깜빡임/클릭 히트박스) */
   monitor: { x: 0.7, y: 0.33, w: 0.155, h: 0.175 },
-  /** 개발자 스프라이트: 중심 x, 바닥 y, 높이 (화면 비율) */
   dev: { cx: 0.565, bottom: 0.86, h: 0.5 },
-  /** 분노 말풍선 위치 */
   speech: { x: 0.62, y: 0.22 },
-  /** 꿈 구름 말풍선 위치/크기 */
   dream: { x: 0.3, y: 0.13, w: 260 },
-  /** 경고 삼각형 (모니터 위) */
   warn: { x: 0.77, y: 0.24 },
 };
+
+const ROOM_TIER5: RoomLayout = {
+  window: { x: 0.36, y: 0.14, w: 0.32, h: 0.33 },
+  monitor: { x: 0.77, y: 0.41, w: 0.18, h: 0.16 },
+  dev: { cx: 0.66, bottom: 0.93, h: 0.5 },
+  speech: { x: 0.7, y: 0.28 },
+  dream: { x: 0.25, y: 0.15, w: 260 },
+  warn: { x: 0.82, y: 0.32 },
+};
+
+function roomFor(tier: number): RoomLayout {
+  return tier >= 5 ? ROOM_TIER5 : ROOM_BASE;
+}
+
+/** dev 스프라이트는 기본적으로 오른쪽(모니터 방향)을 본다 — sleep만 왼쪽을 봐서 반전 */
+const DEV_FLIP: Record<string, boolean> = { "dev-sleep": true };
 
 type IntroPhase = "typing" | "errors" | "angry" | "sleep" | "dream" | "awake";
 
@@ -31,7 +70,8 @@ type IntroPhase = "typing" | "errors" | "angry" | "sleep" | "dream" | "awake";
  * 인트로 시퀀스 — 개발자의 방.
  * mode "first": 타이핑 → 에러 → 분노 (반복, 저녁→밤 전환) → 잠듦 → 꿈 말풍선 클릭 → 낚시터.
  * mode "wake": 꿈에서 깬 아침 방 — 모니터를 클릭하면 다시 꿈으로.
- * 에러 반복 횟수/방 tier/포즈는 성장 테이블(data/growth.ts)이 결정.
+ * 방 tier/포즈는 성장 테이블(data/growth.ts, 해금 스테이지 기준)이 결정하고,
+ * 에러 반복 횟수는 burstsFor()가 상한(최초 3회/재방문 2회)을 적용한다.
  */
 export default function Intro({
   mode,
@@ -41,23 +81,53 @@ export default function Intro({
   onEnterDream: () => void;
 }) {
   const [growth, setGrowth] = useState<GrowthTier | null>(null);
+  const [bursts, setBursts] = useState(3);
   const [phase, setPhase] = useState<IntroPhase>(mode === "wake" ? "awake" : "typing");
   const [cycle, setCycle] = useState(0); // 에러→분노 반복 카운트 (밤 전환 진행도)
   const [canSkip, setCanSkip] = useState(false);
   const [leaving, setLeaving] = useState(false); // 꿈 진입 전환 연출
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [showSettings, setShowSettings] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const audioStartedRef = useRef(false);
 
   const after = useCallback((ms: number, fn: () => void) => {
     timers.current.push(setTimeout(fn, ms));
   }, []);
 
-  // 성장 상태 로드 (방 tier / 포즈 / 에러 빈도)
+  // 성장 상태 로드 (방 tier / 포즈 / 에러 빈도) + 설정 로드
   useEffect(() => {
-    setGrowth(growthFor(countTips(loadDex())));
-    setCanSkip(loadFlags().seenIntro && mode === "first");
+    const tier = growthFor(loadStageState().unlocked);
+    setGrowth(tier);
+    const flags = loadFlags();
+    setBursts(burstsFor(tier, !flags.seenIntro));
+    setCanSkip(flags.seenIntro && mode === "first");
+    setSettings(loadSettings());
+    setSettingsLoaded(true);
     const list = timers.current;
     return () => list.forEach(clearTimeout);
   }, [mode]);
+
+  // 설정 즉시 반영 + 저장 (게임과 같은 localStorage 키 공유)
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    setSfxVolume(settings.sfxVolume);
+    bgm.setVolume(settings.bgmVolume);
+    saveSettings(settings);
+  }, [settings, settingsLoaded]);
+
+  // 인트로 BGM — 자동재생 정책상 첫 사용자 제스처 이후에만 시작
+  const ensureAudio = useCallback(() => {
+    initAudio();
+    if (!audioStartedRef.current) {
+      audioStartedRef.current = true;
+      const se = loadSettings();
+      setSfxVolume(se.sfxVolume);
+      bgm.setVolume(se.bgmVolume);
+      bgm.play("intro");
+    }
+  }, []);
 
   // 시네마틱 타임라인
   useEffect(() => {
@@ -68,11 +138,11 @@ export default function Intro({
       after(1800, () => {
         const next = cycle + 1;
         setCycle(next);
-        if (next >= growth.errorBursts) setPhase("sleep");
+        if (next >= bursts) setPhase("sleep");
         else setPhase("errors");
       });
     else if (phase === "sleep") after(1400, () => setPhase("dream"));
-  }, [phase, growth, cycle, mode, after]);
+  }, [phase, growth, bursts, cycle, mode, after]);
 
   // 타이핑 효과음 (오디오는 사용자 제스처 후에만 들림 — 재방문/스킵 이후용)
   useEffect(() => {
@@ -91,6 +161,9 @@ export default function Intro({
 
   if (!growth) return <div className="h-screen w-screen bg-[#14100c]" />;
 
+  const roomTier = Math.min(Math.max(growth.room, 1), MAX_ROOM_TIER);
+  const ROOM = roomFor(roomTier);
+
   const devSrc =
     phase === "angry"
       ? "dev-angry"
@@ -104,17 +177,30 @@ export default function Intro({
   const night =
     phase === "sleep" || phase === "dream"
       ? 1
-      : growth.errorBursts > 0
-        ? Math.min(1, cycle / growth.errorBursts)
+      : bursts > 0
+        ? Math.min(1, cycle / bursts)
         : 0;
 
   return (
-    <main className="cursor-pixel-arrow relative h-screen w-screen select-none overflow-hidden bg-[#14100c]">
-      {/* 방 배경 (성장 tier) */}
+    <main
+      className="cursor-pixel-arrow relative h-screen w-screen select-none overflow-hidden bg-[#14100c]"
+      onPointerDown={ensureAudio}
+    >
+      {/* 방 배경 (성장 tier, 클램프) — 로드 실패 시 tier1 → 단색 순으로 폴백 (버그 1-3) */}
       <PixelImage
-        src={`/assets/intro/room-tier${growth.room}.png`}
+        src={`/assets/intro/room-tier${roomTier}.png`}
         className="absolute inset-0 h-full w-full"
-        fallback={<div className="absolute inset-0 bg-[#2a2018]" />}
+        fallback={
+          roomTier > 1 ? (
+            <PixelImage
+              src="/assets/intro/room-tier1.png"
+              className="absolute inset-0 h-full w-full"
+              fallback={<div className="absolute inset-0 bg-[#2a2018]" />}
+            />
+          ) : (
+            <div className="absolute inset-0 bg-[#2a2018]" />
+          )
+        }
       />
 
       {/* 창문 틴트: 저녁 주황 → 밤 남색 (awake는 아침 밝게) */}
@@ -157,7 +243,8 @@ export default function Intro({
         style={{ opacity: phase === "sleep" || phase === "dream" ? 0.38 : 0 }}
       />
 
-      {/* 개발자 스프라이트 */}
+      {/* 개발자 스프라이트 — 방은 캐릭터 없는 이미지라 항상 오버레이로 렌더.
+          기본 오른쪽(모니터)을 보고, sleep 포즈만 원본이 왼쪽을 봐서 반전한다 */}
       <div
         className={phase === "typing" || phase === "awake" ? "anim-typing-bob absolute" : "absolute"}
         style={{
@@ -167,12 +254,17 @@ export default function Intro({
           height: `${ROOM.dev.h * 100}vh`,
         }}
       >
-        <PixelImage
-          src={`/assets/intro/${devSrc}.png`}
-          fit="contain"
+        <div
           className="h-full w-full"
-          fallback={<div className="mx-auto mt-[30%] h-1/2 w-1/3 rounded bg-[#5a4630]" />}
-        />
+          style={{ transform: DEV_FLIP[devSrc] ? "scaleX(-1)" : undefined }}
+        >
+          <PixelImage
+            src={`/assets/intro/${devSrc}.png`}
+            fit="contain"
+            className="h-full w-full"
+            fallback={<div className="mx-auto mt-[30%] h-1/2 w-1/3 rounded bg-[#5a4630]" />}
+          />
+        </div>
       </div>
 
       {/* 모니터: 에러 팝업 연출 */}
@@ -202,13 +294,15 @@ export default function Intro({
               <div className="h-1 w-14 bg-red-300/60" />
             </div>
           ))}
-        {/* 아침(awake): 모니터 hover 하이라이트 + 클릭으로 꿈 재진입 */}
+        {/* 아침(awake): 모니터 hover 글로우 + 하이라이트 + 클릭으로 꿈 재진입 */}
         {phase === "awake" && (
           <button
             onClick={enterDream}
             aria-label="모니터"
             className="group absolute -inset-2 rounded-md"
           >
+            {/* 외곽 글로우 (모니터 실측 사각형을 따라 펄스) */}
+            <span className="monitor-glow absolute inset-0 rounded-md border-2 border-[#fff4b4]/80 opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
             <span className="absolute inset-0 rounded-md bg-[#fff8d0] opacity-0 transition-opacity duration-200 group-hover:opacity-25" />
             <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-black/60 px-2 py-0.5 text-[11px] text-[#f5ecd7] opacity-0 transition-opacity group-hover:opacity-100">
               다시 코딩하러… (클릭)
@@ -284,6 +378,29 @@ export default function Intro({
           z <span className="text-lg">z</span> <span className="text-sm">z</span>
         </div>
       )}
+
+      {/* 우상단: 설정 (게임과 동일한 상태/저장 공유) */}
+      <div className="absolute right-4 top-4 z-30">
+        <button
+          onClick={() => {
+            ensureAudio();
+            setShowSettings((v) => !v);
+          }}
+          className="rounded-lg border-2 border-black/40 bg-[#1c1410]/70 px-3 py-2 text-sm text-[#f5ecd7] backdrop-blur-[2px] hover:bg-[#1c1410]/90"
+          aria-label="설정"
+        >
+          ⚙️
+        </button>
+        {showSettings && (
+          <div className="absolute right-0 top-12">
+            <SettingsPanel
+              settings={settings}
+              onChange={setSettings}
+              onClose={() => setShowSettings(false)}
+            />
+          </div>
+        )}
+      </div>
 
       {/* 건너뛰기 (재방문 시) */}
       {canSkip && phase !== "dream" && phase !== "awake" && (
