@@ -1,0 +1,110 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 프로젝트 개요
+
+**await 낚시터** — AI 코딩 에이전트에게 코드를 맡기고 3~5분을 기다리는 개발자를 위한 힐링 픽셀아트 낚시 웹게임. 화면 전체가 잔잔한 낚시터이고, 낚이는 것은 물고기가 아니라 **'개발 꿀팁' 카드**와 **'잘못된 개발 습관' 카드**다. 꿀팁은 도감에 수집하고, 나쁜 습관은 해설과 함께 놓아주되 도감에 '주의 어종'으로 등록된다.
+
+**절대 규칙:**
+- 로그인 · 랭킹 · 경쟁 요소는 **절대 넣지 않는다.**
+- DB 없음. 모든 저장은 localStorage.
+- Next.js 14 유지. **Next.js 15로 올리지 말 것.** 어떤 라이브러리든 메이저 업그레이드는 임의로 하지 않는다.
+- 톤: 위트있고 살짝 시니컬하되 힐링을 해치지 않는 수준.
+
+## 기술 스택
+
+- **Framework:** Next.js 14 (App Router) + TypeScript
+- **Styling:** Tailwind CSS 3
+- **저장소:** localStorage (도감 수집 상태, 스테이지 해금, 설정값)
+- **오디오:** 효과음은 Web Audio API 즉석 합성(`lib/sound.ts`), BGM은 mp3 파일(없으면 무음 + 콘솔 경고 1회)
+
+## 개발 명령어
+
+```bash
+npm run dev       # http://localhost:3000
+npm run build     # 타입 포함 프로덕션 빌드
+npm run lint
+```
+
+## 에셋 경로 약속 (이 이름 그대로 참조 — 파일이 생기면 자동으로 사용됨)
+
+에셋 파일이 없으면 단색/도형 플레이스홀더로 렌더링되고, 파일이 생기면 자동으로 이미지가 쓰인다 (`components/PixelImage.tsx`의 onLoad/onError 폴백).
+
+- **배경 레이어:** `public/assets/stage{1..3}/{sky,bg,water,fg}.png` — 4개 레이어를 z순서로 겹쳐 렌더링. water는 미세한 상하 움직임, sky는 아주 느린 좌우 흐름, 레이어별 패럴랙스(마우스 X에 따라 1~3px).
+- **낚시꾼:** `public/assets/fisher/{idle,bite,catch}.png` (투명 PNG, 상태별 교체)
+- **느낌표:** `public/assets/ui/exclaim.png`
+- **BGM:** `public/audio/bgm-stage{1..3}.mp3` — 스테이지 전환 시 크로스페이드.
+- 픽셀아트 이미지에는 `image-rendering: pixelated` 적용 (`.pixelated` 클래스).
+
+## 게임 메커니즘
+
+- 실제 마우스 커서는 게임 영역에서 숨기고, 낚시꾼 스프라이트가 커서 X를 lerp로 따라간다. lerp 계수 = '마우스 감도' 설정값. 이동 범위는 물가 라인 근처로 제한.
+- 캐스팅은 전부 자동: 낚시꾼이 잠시(~0.9초) 멈추면 자동으로 찌를 던진다(첨벙 소리 + 파문). 조작은 **마우스 이동**과 **입질 시 클릭** 두 가지뿐.
+- 입질: 캐스팅 후 랜덤 5~15초 대기. 찌 흔들림 + 낚시꾼 머리 위 느낌표 팝 + 첨벙음. **2.5초 안에 클릭하면 성공**, 놓치면 감점 없이 재대기 (힐링 게임 — 페널티 없음).
+- 성공: catch 포즈 + 물에서 카드 떠오르는 연출 → 카드 팝업. 꿀팁이면 "도감에 등록!", 나쁜 습관이면 "이건 놓아주자…" + 한 줄 해설 후 '주의 어종'으로 도감 등록. 팝업 닫으면 1.5초 후 자동 재캐스팅.
+- 등장 비율: 꿀팁 65 : 나쁜습관 35. 미수집 카드 가중치 ×3, rare는 가중치 0.4.
+- 찌를 던진 상태에서 마우스를 멀리 움직이면 줄을 걷고 idle로 복귀.
+
+## 스테이지
+
+1. 숲속 호숫가 (테마: 로그/디버깅 감각)
+2. 노을 갈대 습지 (테마: AI에게 지시하는 법)
+3. 밤 설원 빙호 (테마: 개발 습관/협업)
+
+각 스테이지 카드 12종(꿀팁 8 + 나쁜습관 4), 총 36종. **해당 스테이지 카드를 8종 수집하면 다음 스테이지 해금** + 축하 연출. 우하단에 진행도(8칸) 표시. 해금된 스테이지 간 자유 이동.
+
+## localStorage 키 (버전 포함)
+
+- `awaitFishing.dex.v1` — 도감: `Record<cardId, { count, firstCaughtAt }>`
+- `awaitFishing.stage.v1` — `{ current, unlocked }`
+- `awaitFishing.settings.v1` — `{ bgmVolume, sfxVolume, sensitivity }`
+
+## 아키텍처
+
+```
+app/
+  layout.tsx         → 메타데이터, 전역 스타일
+  page.tsx           → / 메인 게임 (Game 렌더)
+  dex/page.tsx       → /dex 도감 전체 페이지 (게임 내 모달과 동일 컴포넌트)
+  globals.css        → Tailwind + 게임 애니메이션 keyframes
+components/
+  Game.tsx           'use client' — 게임 오케스트레이터 (rAF 루프, 상태머신, 타이머)
+  Scene.tsx          배경 4레이어 + 패럴랙스 + 스테이지별 폴백 그라디언트
+  Fisher.tsx         낚시꾼 스프라이트 (idle/bite/catch) + CSS 도형 폴백
+  PixelImage.tsx     이미지 로드 성공 전/실패 시 폴백 노드 렌더링
+  CardPopup.tsx      낚은 카드 팝업 (꿀팁/나쁜습관 분기 연출)
+  DexPanel.tsx       도감 그리드 + 탭(꿀팁/주의 어종) + 상세 모달 + 수집률
+  SettingsPanel.tsx  ⚙️ 설정 (BGM/효과음/감도 슬라이더, 즉시 반영)
+  StageDock.tsx      스테이지 진행도(8칸) + 스테이지 이동 버튼
+lib/
+  sound.ts           Web Audio API 효과음 합성 (첨벙·획득·놓아주기·클릭·해금 등)
+  bgm.ts             BGM 매니저 (크로스페이드, 파일 없으면 무음+경고 1회)
+  storage.ts         localStorage 로드/세이브 (버전 키)
+  gacha.ts           카드 추첨 (65:35, 미수집 가중치, rare 확률)
+data/
+  cards.ts           카드 시드 36종 (id, stage, type, name, emoji, summary, detail, rarity)
+  stages.ts          스테이지 메타 (이름, 에셋 경로, 폴백 팔레트)
+types/
+  index.ts           Card, StageMeta, DexState, Settings, Phase
+```
+
+## 게임 상태머신 (Game.tsx)
+
+`idle → (멈춤 0.9s) → waiting → (5~15s) → bite → (2.5s 내 클릭) → catch → popup → (닫기 후 1.5s) → waiting …`
+놓치면 `bite → waiting` 재대기. 위치 갱신/패럴랙스/찌 위치/낚싯줄은 rAF 루프에서 ref 직접 조작(리렌더 없음), 페이즈 전환만 React state.
+
+## 반응형
+
+데스크톱 우선 (마우스 전제), 최소 1024px 기준으로만 정돈.
+
+## TODO — 에셋 파일 대기 중
+
+아직 이미지/음원 에셋이 없다. 아래 파일이 들어오면 자동 적용됨:
+
+- [ ] `public/assets/stage1/{sky,bg,water,fg}.png`
+- [ ] `public/assets/stage2/{sky,bg,water,fg}.png`
+- [ ] `public/assets/stage3/{sky,bg,water,fg}.png`
+- [ ] `public/assets/fisher/{idle,bite,catch}.png`
+- [ ] `public/assets/ui/exclaim.png`
+- [ ] `public/audio/bgm-stage{1,2,3}.mp3`
