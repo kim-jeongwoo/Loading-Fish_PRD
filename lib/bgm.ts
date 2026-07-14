@@ -35,14 +35,22 @@ class BgmManager {
     const audio = new Audio(src);
     audio.loop = true;
     audio.volume = 0;
-    audio.addEventListener("error", () => {
-      if (!this.warned.has(src)) {
-        this.warned.add(src);
-        console.warn(`[로딩 낚시터] BGM 파일 없음: ${src} → 무음으로 진행합니다.`);
-      }
-      // 파일이 없으면 현재 트랙을 페이드아웃하고 무음
-      if (key === this.key) this.stopCurrent();
-    });
+    audio.addEventListener(
+      "error",
+      () => {
+        // 탭 전환/언로드 시의 미디어 abort 등은 무시 — 진짜 소스 실패(404/포맷)만 처리
+        const code = audio.error?.code;
+        if (code !== MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED && code !== MediaError.MEDIA_ERR_NETWORK)
+          return;
+        if (!this.warned.has(src)) {
+          this.warned.add(src);
+          console.warn(`[로딩 낚시터] BGM 파일 없음: ${src} → 무음으로 진행합니다.`);
+        }
+        // 파일이 없으면 현재 트랙을 페이드아웃하고 무음
+        if (key === this.key) this.stopCurrent();
+      },
+      { once: true }
+    );
     void audio
       .play()
       .then(() => {
