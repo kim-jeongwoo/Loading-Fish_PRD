@@ -19,6 +19,9 @@ export interface Card {
 
 export type LayerName = "sky" | "bg" | "water" | "fg";
 
+/** 배경 렌더 모드 — TEMP: 비교 판단이 끝나면 한쪽으로 정리 예정 */
+export type BgMode = "layered" | "solid";
+
 /** 실물 에셋에 맞춘 레이어별 미세 조정 (AI 생성 이미지의 투명 영역 편차 보정용) */
 export interface LayerTune {
   /** translateY, 레이어 높이 대비 % (양수 = 아래로) */
@@ -37,6 +40,15 @@ export interface StageMeta {
   backdrop: string;
   /** 레이어별 y 오프셋/스케일 */
   layers: Record<LayerName, LayerTune>;
+  /** layered 모드 게임플레이용 수면 밴드 (화면 높이 비율) */
+  waterBand: { top: number; bottom: number };
+  /** 통짜 배경 (TEMP: 배경 비교용, scene.png가 있는 스테이지만) */
+  scene?: {
+    src: string;
+    /** 수면 밴드 (이미지 높이 비율, 실측) */
+    waterTop: number;
+    waterBottom: number;
+  };
   /** 에셋 파일이 없을 때 쓰는 폴백 팔레트 (CSS background 값) */
   palette: {
     sky: string;

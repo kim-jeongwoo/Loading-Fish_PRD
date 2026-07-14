@@ -1,19 +1,24 @@
 "use client";
 
-import type { Settings } from "@/types";
+import type { BgMode, Settings } from "@/types";
 
 /**
  * ⚙️ 설정 팝오버 — BGM 볼륨 / 효과음 볼륨 / 마우스 감도.
  * 변경 즉시 반영되고 localStorage에 저장된다 (Game.tsx의 effect에서).
+ * TEMP: bgMode/onBgModeChange가 오면 배경 비교용 토글을 함께 보여준다.
  */
 export default function SettingsPanel({
   settings,
   onChange,
   onClose,
+  bgMode,
+  onBgModeChange,
 }: {
   settings: Settings;
   onChange: (next: Settings) => void;
   onClose: () => void;
+  bgMode?: BgMode;
+  onBgModeChange?: (mode: BgMode) => void;
 }) {
   return (
     <div className="anim-modal-pop w-64 rounded-xl border-2 border-sky-800/60 bg-[#0d1830]/95 p-4 shadow-2xl">
@@ -54,7 +59,44 @@ export default function SettingsPanel({
         display={`${Math.round(((settings.sensitivity - 0.03) / 0.27) * 100)}%`}
         onChange={(v) => onChange({ ...settings, sensitivity: v })}
       />
+
+      {/* TEMP: 배경 비교용 임시 토글 — layered/solid 판단이 끝나면 이 블록과 관련 프롭 제거 */}
+      {bgMode && onBgModeChange && (
+        <div className="mt-3">
+          <div className="text-xs text-white/70">배경 (임시 비교용)</div>
+          <div className="mt-1 flex gap-1.5">
+            <ModeButton active={bgMode === "layered"} onClick={() => onBgModeChange("layered")}>
+              레이어
+            </ModeButton>
+            <ModeButton active={bgMode === "solid"} onClick={() => onBgModeChange("solid")}>
+              통짜
+            </ModeButton>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+/* TEMP: 배경 비교 토글 버튼 */
+function ModeButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
+        active ? "bg-amber-400 text-[#14243a]" : "bg-white/10 text-white/60 hover:bg-white/20"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
 

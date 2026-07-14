@@ -19,6 +19,13 @@ body {
   image-rendering: pixelated;
 }
 
+/* 낚시꾼이 커서를 대신하므로 게임 화면에서는 모달/버튼 위에서도 실제 커서를 숨긴다.
+   (텍스트 입력 요소가 생기면 그 요소만 cursor: text 예외를 줄 것) */
+.game-cursor-none,
+.game-cursor-none * {
+  cursor: none !important;
+}
+
 /* ── 배경 레이어 애니메이션 ─────────────────────────── */
 
 /* 하늘: 아주 느린 좌우 흐름 */
@@ -44,6 +51,27 @@ body {
   }
   to {
     transform: translateY(3px);
+  }
+}
+
+/* TEMP: 통짜 배경(solid) 모드의 수면 일렁임 — 배경 비교 판단 후 정리 */
+.anim-water-shimmer {
+  background-image: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.12) 0px,
+    rgba(255, 255, 255, 0) 3px,
+    rgba(255, 255, 255, 0) 16px
+  );
+  animation: waterShimmer 6s ease-in-out infinite alternate;
+}
+@keyframes waterShimmer {
+  from {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0.55;
+    transform: translateY(4px);
   }
 }
 

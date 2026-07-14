@@ -1,7 +1,7 @@
 "use client";
 
 import PixelImage from "@/components/PixelImage";
-import type { LayerName, StageMeta } from "@/types";
+import type { BgMode, LayerName, StageMeta } from "@/types";
 
 /**
  * 배경 4레이어(sky/bg/water/fg)를 z순서로 겹쳐 렌더링한다.
@@ -10,9 +10,40 @@ import type { LayerName, StageMeta } from "@/types";
  * - stage.backdrop이 레이어 틈 사이로 비치는 바닥색
  * - 에셋이 없으면 스테이지 팔레트 기반 단색/도형 폴백
  * - 패럴랙스: Game의 rAF 루프가 컨테이너에 --mx (-1..1) CSS 변수를 갱신
+ * - TEMP: mode="solid"면 통짜 배경(scene.png) 1장 + 수면 일렁임 오버레이로 렌더
+ *   (레이어 방식과 비교용 — 판단이 끝나면 한쪽으로 정리 예정)
  */
-export default function Scene({ stage }: { stage: StageMeta }) {
+export default function Scene({ stage, mode = "layered" }: { stage: StageMeta; mode?: BgMode }) {
   const p = stage.palette;
+
+  // TEMP: 통짜 배경 비교 모드
+  if (mode === "solid" && stage.scene) {
+    const sc = stage.scene;
+    return (
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute inset-0" style={{ background: stage.backdrop }} />
+        {/* 배경 전체에 1~2px 마우스 패럴랙스 */}
+        <div
+          className="absolute inset-0"
+          style={{ transform: "translateX(calc(var(--mx, 0) * 2px))" }}
+        >
+          <PixelImage
+            src={sc.src}
+            className="h-full w-full"
+            fallback={<div className="absolute inset-0" style={{ background: p.sky }} />}
+          />
+          {/* 수면 영역에만 은은한 반투명 일렁임 */}
+          <div
+            className="anim-water-shimmer absolute inset-x-0"
+            style={{
+              top: `${sc.waterTop * 100}%`,
+              height: `${(sc.waterBottom - sc.waterTop) * 100}%`,
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">

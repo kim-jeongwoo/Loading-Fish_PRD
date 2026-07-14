@@ -23,6 +23,14 @@ export const STAGES: StageMeta[] = [
     assetDir: "/assets/stage1",
     backdrop: "#1d4e64",
     layers: { ...DEFAULT_LAYERS, water: { dy: 19, scale: 1 } },
+    // layered 모드: water 레이어(+19% 오프셋)가 화면 61~88%를 덮음 → 실사용 밴드
+    waterBand: { top: 0.63, bottom: 0.85 },
+    // TEMP: 통짜 배경 비교용. 수면 밴드는 scene.png 실측(호수 55~86%)
+    scene: {
+      src: "/assets/stage1/scene.png",
+      waterTop: 0.55,
+      waterBottom: 0.86,
+    },
     palette: {
       sky: "linear-gradient(180deg, #8ecae6 0%, #c9ecf7 70%, #e8f6e8 100%)",
       bg: "linear-gradient(180deg, #4f8a5b 0%, #38653f 100%)",
@@ -38,6 +46,8 @@ export const STAGES: StageMeta[] = [
     assetDir: "/assets/stage2",
     backdrop: "#6f2f43",
     layers: { ...DEFAULT_LAYERS },
+    waterBand: { top: 0.54, bottom: 0.92 }, // 원본 water가 50~100%를 채움
+
     palette: {
       sky: "linear-gradient(180deg, #f6bd60 0%, #f28c50 45%, #c65a6b 100%)",
       bg: "linear-gradient(180deg, #8a4a58 0%, #5e2f44 100%)",
@@ -53,6 +63,7 @@ export const STAGES: StageMeta[] = [
     assetDir: "/assets/stage3",
     backdrop: "#10243c",
     layers: { ...DEFAULT_LAYERS, water: { dy: 21, scale: 1 } },
+    waterBand: { top: 0.68, bottom: 0.85 }, // water 레이어(+21%)가 66~87%를 덮음
     palette: {
       sky: "linear-gradient(180deg, #0b1030 0%, #1b2a52 70%, #2b3f6b 100%)",
       bg: "linear-gradient(180deg, #9db4cc 0%, #5c7693 100%)",
