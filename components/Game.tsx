@@ -2,17 +2,24 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import CardPopup from "@/components/CardPopup";
-import DexBook, { ITEM_INFO } from "@/components/DexBook";
-import Fisher, { FISHER_ANCHORS, FISHER_SIZE, type FisherState } from "@/components/Fisher";
+import DexBook from "@/components/DexBook";
+import Fisher, {
+  anchorsFor,
+  FISHER_SIZE,
+  RIDE_INFO,
+  rideSrc,
+  type FisherState,
+} from "@/components/Fisher";
 import PixelImage from "@/components/PixelImage";
 import Scene from "@/components/Scene";
 import SettingsPanel from "@/components/SettingsPanel";
 import StageDock from "@/components/StageDock";
 import Tutorial from "@/components/Tutorial";
-import { cardsOfStage } from "@/data/cards";
+import { cardById, cardsOfStage, fishSrc } from "@/data/cards";
 import { getStage, STAGES, UNLOCK_COUNT, WAKE_CATCH_COUNT } from "@/data/stages";
 import { bgm } from "@/lib/bgm";
-import { drawCard, drawItem, ITEM_IDS } from "@/lib/gacha";
+import { DEV_DRAW_MODE } from "@/lib/config";
+import { drawCard } from "@/lib/gacha";
 import {
   initAudio,
   playAcquire,
@@ -23,28 +30,23 @@ import {
   setSfxVolume,
 } from "@/lib/sound";
 import {
-  DEFAULT_ITEMS,
+  clearSession,
+  DEFAULT_RIDES,
   DEFAULT_SETTINGS,
   loadDex,
   loadFlags,
-  loadItems,
+  loadRides,
+  loadSession,
   loadSettings,
   loadStageState,
   saveDex,
   saveFlags,
-  saveItems,
+  saveRides,
+  saveSession,
   saveSettings,
   saveStageState,
 } from "@/lib/storage";
-import type {
-  Card,
-  DexState,
-  ItemId,
-  ItemsState,
-  Phase,
-  Settings,
-  StageId,
-} from "@/types";
+import type { Card, DexState, Phase, RidesState, Settings, StageId } from "@/types";
 
 // ── 게임 상수 (낚시꾼 106px 스케일 기준) ─────────────────────
 // 낚시꾼은 마우스를 따라 화면 어디든 자유 이동. 수면 밴드(scene 실측) 근처에
@@ -64,14 +66,15 @@ const FLIP_HYST = 0.12; // 좌우 반전 히스테리시스 (화면폭 비율)
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 interface RiseFx {
-  kind: "card" | "item";
-  stage: StageId;
-  fishId?: string;
-  itemId?: ItemId;
-  emoji: string;
+  card: Card;
   x: number;
   y: number;
   key: number;
+}
+
+/** 스테이지5 클리어(카드 8종) 여부 — 이후 꿈 진입은 랜덤 스테이지 시작 */
+function stage5Cleared(dex: DexState): boolean {
+  return cardsOfStage(5).filter((c) => dex[c.id]).length >= UNLOCK_COUNT;
 }
 
 export default function Game({ onWake }: { onWake: () => void }) {
@@ -79,33 +82,33 @@ export default function Game({ onWake }: { onWake: () => void }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [stage, setStage] = useState<StageId>(1);
   const [unlocked, setUnlocked] = useState<StageId>(1);
+  const [dreamVisits, setDreamVisits] = useState(0);
   const [dex, setDex] = useState<DexState>({});
-  const [items, setItems] = useState<ItemsState>(DEFAULT_ITEMS);
+  const [rides, setRides] = useState<RidesState>(DEFAULT_RIDES);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [caught, setCaught] = useState<{ card: Card; isNew: boolean } | null>(null);
-  const [caughtItem, setCaughtItem] = useState<ItemId | null>(null);
+  const [rideGet, setRideGet] = useState<StageId | null>(null);
+  const [teaser, setTeaser] = useState(false);
   const [showDex, setShowDex] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [showHarvest, setShowHarvest] = useState(false);
   const [celebrate, setCelebrate] = useState<StageId | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const [ripple, setRipple] = useState<{ x: number; y: number; key: number } | null>(null);
   const [rise, setRise] = useState<RiseFx | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [castDir, setCastDir] = useState<1 | -1>(1);
   /** UI 위에 마우스가 있으면 낚시꾼 대신 화살표 커서 */
   const [uiHover, setUiHover] = useState(false);
-  /** 이번 꿈(세션)에서 낚은 것들 — 꿈에서 깨기/수확 요약용 */
+  /** 이번 꿈(세션)에서 낚은 카드들 — 꿈에서 깨기/수확 요약용 (새로고침 복원됨) */
   const [sessionCards, setSessionCards] = useState<Card[]>([]);
-  const [sessionItems, setSessionItems] = useState<ItemId[]>([]);
 
   // ── ref 미러 (rAF 루프와 타이머 콜백은 항상 ref만 읽는다) ──
   const phaseRef = useRef<Phase>("idle");
   const stageRef = useRef<StageId>(1);
   const unlockedRef = useRef<StageId>(1);
   const dexRef = useRef<DexState>({});
-  const itemsRef = useRef<ItemsState>(DEFAULT_ITEMS);
+  const ridesRef = useRef<RidesState>(DEFAULT_RIDES);
   const settingsRef = useRef<Settings>(DEFAULT_SETTINGS);
   const audioStartedRef = useRef(false);
   const rippleKeyRef = useRef(0);
@@ -113,6 +116,8 @@ export default function Game({ onWake }: { onWake: () => void }) {
   const fisherStateRef = useRef<FisherState>("idle");
   const uiHoverRef = useRef(false);
   const bandRef = useRef<{ top: number; bottom: number }>({ top: 0.55, bottom: 0.86 });
+  /** 탈것 획득 연출 뒤에 이어서 띄울 모달 (해금 축하 / 스테이지6 티저) */
+  const pendingAfterRideRef = useRef<{ celebrate?: StageId; teaser?: boolean }>({});
 
   const containerRef = useRef<HTMLDivElement>(null);
   const fisherRef = useRef<HTMLDivElement>(null);
@@ -133,7 +138,6 @@ export default function Game({ onWake }: { onWake: () => void }) {
   const biteWindow = useRef<ReturnType<typeof setTimeout> | null>(null);
   const catchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const go = useCallback((p: Phase) => {
     phaseRef.current = p;
@@ -217,7 +221,11 @@ export default function Game({ onWake }: { onWake: () => void }) {
     pos.current.stillMs = 0;
   }, [clearTimers, go]);
 
-  /** 입질 성공 → catch 연출 → (5% 아이템 | 카드) 등록 + 팝업 */
+  /**
+   * 입질 성공 → catch 연출 → 카드 등록 + 팝업.
+   * 개발 모드에서 전량 수집 스테이지는 수집 완료 카드가 다시 낚인다 —
+   * 도감에 중복 등록하지 않고 세션 카운트만 올린다 (꿈에서 깨기 조건용).
+   */
   const onCatchSuccess = useCallback(() => {
     if (biteWindow.current) {
       clearTimeout(biteWindow.current);
@@ -228,51 +236,27 @@ export default function Game({ onWake }: { onWake: () => void }) {
     rippleKeyRef.current += 1;
     const at = { x: pos.current.castX, y: pos.current.castY, key: rippleKeyRef.current };
 
-    // 커스텀 아이템 (5%, 미보유 우선)
-    const item = drawItem(itemsRef.current.owned);
-    if (item) {
-      setRise({ kind: "item", stage: stageRef.current, itemId: item, emoji: "🎁", ...at });
-      catchTimer.current = setTimeout(() => {
-        const next: ItemsState = { ...itemsRef.current, owned: [...itemsRef.current.owned, item] };
-        itemsRef.current = next;
-        setItems(next);
-        setRise(null);
-        setCaughtItem(item);
-        setSessionItems((prev) => [...prev, item]);
-        go("popup");
-        playAcquire();
-      }, CATCH_ANIM_MS);
-      return;
-    }
-
     const card = drawCard(stageRef.current, dexRef.current);
-    if (!card) {
-      // 개발 모드(중복 없음): 이 스테이지 카드를 전부 수집함
-      catchTimer.current = setTimeout(() => {
-        setToast("이 호수의 카드는 전부 수집했다! (개발 모드: 중복 없음)");
-        if (toastTimer.current) clearTimeout(toastTimer.current);
-        toastTimer.current = setTimeout(() => setToast(null), 2600);
-        go("cooldown");
-        recastTimer.current = setTimeout(() => {
-          if (phaseRef.current === "cooldown") cast();
-        }, RECAST_DELAY_MS);
-      }, 500);
-      return;
-    }
+    if (!card) return; // 빈 풀 (발생하지 않음)
 
-    setRise({ kind: "card", stage: stageRef.current, fishId: card.fishId, emoji: card.emoji, ...at });
+    setRise({ card, ...at });
     catchTimer.current = setTimeout(() => {
       const prev = dexRef.current;
       const isNew = !prev[card.id];
-      const nextDex: DexState = {
-        ...prev,
-        [card.id]: {
-          count: (prev[card.id]?.count ?? 0) + 1,
-          firstCaughtAt: prev[card.id]?.firstCaughtAt ?? Date.now(),
-        },
-      };
-      dexRef.current = nextDex;
-      setDex(nextDex);
+
+      // 개발 모드의 반복 낚기(전량 수집 스테이지)는 도감을 건드리지 않는다
+      if (isNew || !DEV_DRAW_MODE) {
+        const nextDex: DexState = {
+          ...prev,
+          [card.id]: {
+            count: (prev[card.id]?.count ?? 0) + 1,
+            firstCaughtAt: prev[card.id]?.firstCaughtAt ?? Date.now(),
+          },
+        };
+        dexRef.current = nextDex;
+        setDex(nextDex);
+      }
+
       setRise(null);
       setCaught({ card, isNew });
       setSessionCards((prev2) => [...prev2, card]);
@@ -280,29 +264,59 @@ export default function Game({ onWake }: { onWake: () => void }) {
       if (card.type === "tip") playAcquire();
       else playRelease();
 
-      const collected = cardsOfStage(stageRef.current).filter((c) => nextDex[c.id]).length;
-      if (
-        collected >= UNLOCK_COUNT &&
-        stageRef.current === unlockedRef.current &&
-        stageRef.current < STAGES.length
-      ) {
-        const next = (stageRef.current + 1) as StageId;
-        unlockedRef.current = next;
-        setUnlocked(next);
-        setCelebrate(next);
-        playUnlock();
+      // 스테이지 클리어 판정 (카드 8종) — 탈것 확정 획득 + 해금/티저
+      if (isNew) {
+        const collected = cardsOfStage(stageRef.current).filter((c) => dexRef.current[c.id]).length;
+        if (collected >= UNLOCK_COUNT) {
+          const s = stageRef.current;
+          const pending: { celebrate?: StageId; teaser?: boolean } = {};
+
+          if (s === unlockedRef.current && s < STAGES.length) {
+            const next = (s + 1) as StageId;
+            unlockedRef.current = next;
+            setUnlocked(next);
+            pending.celebrate = next;
+          }
+          if (s === 5) pending.teaser = true;
+
+          if (!ridesRef.current.owned.includes(s)) {
+            const nextRides: RidesState = {
+              ...ridesRef.current,
+              owned: [...ridesRef.current.owned, s],
+            };
+            ridesRef.current = nextRides;
+            setRides(nextRides);
+            pendingAfterRideRef.current = pending;
+            setRideGet(s);
+            playUnlock();
+          } else if (pending.celebrate) {
+            setCelebrate(pending.celebrate);
+            playUnlock();
+          } else if (pending.teaser) {
+            setTeaser(true);
+            playUnlock();
+          }
+        }
       }
     }, CATCH_ANIM_MS);
-  }, [cast, go]);
+  }, [go]);
 
   const closePopup = useCallback(() => {
     setCaught(null);
-    setCaughtItem(null);
     go("cooldown");
     recastTimer.current = setTimeout(() => {
       if (phaseRef.current === "cooldown") cast();
     }, RECAST_DELAY_MS);
   }, [cast, go]);
+
+  /** 탈것 획득 연출 닫기 → 이어서 해금 축하/티저 표시 */
+  const closeRideGet = useCallback(() => {
+    setRideGet(null);
+    const pending = pendingAfterRideRef.current;
+    pendingAfterRideRef.current = {};
+    if (pending.celebrate) setCelebrate(pending.celebrate);
+    else if (pending.teaser) setTeaser(true);
+  }, []);
 
   const ensureAudio = useCallback(() => {
     initAudio();
@@ -327,31 +341,66 @@ export default function Game({ onWake }: { onWake: () => void }) {
     [clearTimers, go]
   );
 
-  const toggleWear = useCallback((id: ItemId) => {
-    const cur = itemsRef.current;
-    const worn = cur.worn.includes(id) ? cur.worn.filter((w) => w !== id) : [...cur.worn, id];
-    const next = { ...cur, worn };
-    itemsRef.current = next;
-    setItems(next);
+  const toggleRide = useCallback((id: StageId) => {
+    const cur = ridesRef.current;
+    if (!cur.owned.includes(id)) return;
+    const next: RidesState = { ...cur, riding: cur.riding === id ? null : id };
+    ridesRef.current = next;
+    setRides(next);
   }, []);
 
-  // ── 저장된 상태 로드 ───────────────────────────────────
+  /** 꿈에서 깨기 — 세션 종료 후 방으로 */
+  const wakeUp = useCallback(() => {
+    clearSession();
+    onWake();
+  }, [onWake]);
+
+  // ── 저장된 상태 로드 + 세션 복원/시작 ───────────────────
   useEffect(() => {
     const d = loadDex();
     const st = loadStageState();
     const se = loadSettings();
-    const it = loadItems();
+    const rd = loadRides();
+    const sess = loadSession();
+
+    // 과거(탈것 도입 전)에 이미 클리어한 스테이지의 탈것을 소급 지급 (연출 없이)
+    const backfilled = STAGES.map((s) => s.id).filter(
+      (id) => cardsOfStage(id).filter((c) => d[c.id]).length >= UNLOCK_COUNT
+    );
+    const owned = Array.from(new Set([...rd.owned, ...backfilled])) as StageId[];
+    const rd2: RidesState = { ...rd, owned };
+
+    let cur = st.current;
+    let visits = st.dreamVisits;
+    let restored: Card[] = [];
+
+    if (sess.inDream) {
+      // 새로고침 복원 — 같은 꿈을 이어간다 (방문 수 증가 없음)
+      cur = sess.stage;
+      restored = sess.catches.map(cardById).filter((c): c is Card => !!c);
+    } else {
+      // 새 꿈 진입 — 방문 수 +1, 스테이지5 클리어 후에는 랜덤 스테이지 시작
+      visits += 1;
+      if (stage5Cleared(d)) {
+        cur = (1 + Math.floor(Math.random() * STAGES.length)) as StageId;
+      }
+      saveSession({ inDream: true, stage: cur, catches: [] });
+    }
+
     dexRef.current = d;
     setDex(d);
-    stageRef.current = st.current;
-    setStage(st.current);
+    stageRef.current = cur;
+    setStage(cur);
     unlockedRef.current = st.unlocked;
     setUnlocked(st.unlocked);
+    setDreamVisits(visits);
     settingsRef.current = se;
     setSettings(se);
-    itemsRef.current = it;
-    setItems(it);
+    ridesRef.current = rd2;
+    setRides(rd2);
+    setSessionCards(restored);
     setShowTutorial(!loadFlags().seenTutorial);
+    saveStageState({ current: cur, unlocked: st.unlocked, dreamVisits: visits });
     setLoaded(true);
   }, []);
 
@@ -361,12 +410,17 @@ export default function Game({ onWake }: { onWake: () => void }) {
   }, [dex, loaded]);
 
   useEffect(() => {
-    if (loaded) saveStageState({ current: stage, unlocked });
-  }, [stage, unlocked, loaded]);
+    if (loaded) saveStageState({ current: stage, unlocked, dreamVisits });
+  }, [stage, unlocked, dreamVisits, loaded]);
 
   useEffect(() => {
-    if (loaded) saveItems(items);
-  }, [items, loaded]);
+    if (loaded) saveRides(rides);
+  }, [rides, loaded]);
+
+  // 세션 스냅샷 (새로고침 복원용) — 낚을 때/스테이지 이동 때마다 갱신
+  useEffect(() => {
+    if (loaded) saveSession({ inDream: true, stage, catches: sessionCards.map((c) => c.id) });
+  }, [sessionCards, stage, loaded]);
 
   useEffect(() => {
     settingsRef.current = settings;
@@ -381,23 +435,22 @@ export default function Game({ onWake }: { onWake: () => void }) {
     bandRef.current = { top: meta.scene.waterTop, bottom: meta.scene.waterBottom };
   }, [stage]);
 
-  // 스프라이트 예열 — 첫 입질/캐치 순간 포즈 PNG가 아직 로드 전이라
-  // 폴백 도형이 번쩍이는 문제 방지 (bite/catch/느낌표/아이템/물고기)
+  // 스프라이트 예열 — 포즈/느낌표/이 스테이지 물고기/보유 탈것
   useEffect(() => {
-    const meta = getStage(stage);
+    if (!loaded) return;
     const urls = [
       "/assets/fisher/idle.png",
       "/assets/fisher/bite.png",
       "/assets/fisher/catch.png",
       "/assets/ui/exclaim.png",
-      ...ITEM_IDS.map((i) => `/assets/items/${i}.png`),
-      ...Array.from({ length: 6 }, (_, i) => `${meta.assetDir}/fish/fish${i + 1}.png`),
+      ...cardsOfStage(stage).map((c) => fishSrc(c)),
+      ...rides.owned.map((id) => rideSrc(id)),
     ];
     for (const u of urls) {
       const img = new Image();
       img.src = u;
     }
-  }, [stage]);
+  }, [stage, loaded, rides.owned]);
 
   const fisherState: FisherState =
     phase === "bite" ? "bite" : phase === "catch" || phase === "popup" ? "catch" : "idle";
@@ -405,7 +458,7 @@ export default function Game({ onWake }: { onWake: () => void }) {
     fisherStateRef.current = fisherState;
   }, [fisherState]);
 
-  // UI hover 동안 입질 일시정지 (버그 4): 낚시꾼이 숨어 클릭할 수 없는 상태라
+  // UI hover 동안 입질 일시정지: 낚시꾼이 숨어 클릭할 수 없는 상태라
   // 진행 중 입질은 조용히 되돌리고, 예약된 입질은 취소했다가 벗어나면 재예약
   useEffect(() => {
     if (uiHover) {
@@ -456,7 +509,7 @@ export default function Game({ onWake }: { onWake: () => void }) {
       p.fisherX = clamp(p.fisherX, 40, w - 40);
       p.fisherY = clamp(p.fisherY, 90, h - 8);
 
-      const a = FISHER_ANCHORS[fisherStateRef.current];
+      const a = anchorsFor(fisherStateRef.current, ridesRef.current.riding);
       if (fisherRef.current) {
         fisherRef.current.style.transform = `translate(${p.fisherX - a.centerX * FISHER_SIZE}px, ${
           p.fisherY - a.feet * FISHER_SIZE
@@ -522,7 +575,7 @@ export default function Game({ onWake }: { onWake: () => void }) {
     if (!el) return;
     // 인터랙티브 UI 위에서는 낚시꾼 → 화살표 커서 전환.
     // 이때 낚시꾼 목표 좌표는 갱신하지 않는다 — 낚시꾼(과 캐스팅된 줄/바늘)이
-    // 제자리에 머물러 줄 걷기가 오발되지 않게 (버그 4).
+    // 제자리에 머물러 줄 걷기가 오발되지 않게.
     const overUI = !!(e.target as Element | null)?.closest?.("[data-ui]");
     if (overUI !== uiHoverRef.current) {
       uiHoverRef.current = overUI;
@@ -540,8 +593,8 @@ export default function Game({ onWake }: { onWake: () => void }) {
   };
 
   const stageMeta = getStage(stage);
-  const exclaimAnchor = FISHER_ANCHORS[fisherState];
-  const sessionTotal = sessionCards.length + sessionItems.length;
+  const exclaimAnchor = anchorsFor(fisherState, rides.riding);
+  const sessionTotal = sessionCards.length;
 
   return (
     <main
@@ -603,36 +656,23 @@ export default function Game({ onWake }: { onWake: () => void }) {
         />
       )}
 
-      {/* 물고기/아이템이 물에서 튀어오르는 연출 */}
+      {/* 물고기가 물에서 튀어오르는 연출 (카드 1:1 이미지) */}
       {phase === "catch" && rise && (
         <div
           key={rise.key}
           className="anim-fish-jump pointer-events-none absolute z-20 h-16 w-16"
           style={{ left: rise.x - 32, top: rise.y - 44 }}
         >
-          {rise.kind === "item" ? (
-            <PixelImage
-              src={`/assets/items/${rise.itemId}.png`}
-              fit="contain"
-              className="h-full w-full drop-shadow-[0_0_10px_rgba(252,211,77,0.7)]"
-              fallback={<span className="text-4xl">🎁</span>}
-            />
-          ) : rise.fishId ? (
-            <PixelImage
-              src={`${getStage(rise.stage).assetDir}/fish/${rise.fishId}.png`}
-              fit="contain"
-              className="h-full w-full drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]"
-              fallback={
-                <span className="flex h-full w-full items-center justify-center text-4xl">
-                  {rise.emoji}
-                </span>
-              }
-            />
-          ) : (
-            <span className="flex h-full w-full items-center justify-center text-4xl">
-              {rise.emoji}
-            </span>
-          )}
+          <PixelImage
+            src={fishSrc(rise.card)}
+            fit="contain"
+            className="h-full w-full drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]"
+            fallback={
+              <span className="flex h-full w-full items-center justify-center text-4xl">
+                {rise.card.emoji}
+              </span>
+            }
+          />
         </div>
       )}
 
@@ -688,7 +728,7 @@ export default function Game({ onWake }: { onWake: () => void }) {
         <StageDock stage={stage} unlocked={unlocked} dex={dex} onSwitch={switchStage} />
       </div>
 
-      {/* 좌하단: 꿈에서 깨기 (8마리 이후 은은하게 등장) */}
+      {/* 좌하단: 꿈에서 깨기 (세션 8마리 이후 은은하게 등장 — 반복 낚기 포함) */}
       {sessionTotal >= WAKE_CATCH_COUNT && !showHarvest && (
         <button
           data-ui="true"
@@ -708,13 +748,6 @@ export default function Game({ onWake }: { onWake: () => void }) {
         낚시꾼을 물가에 데려가 멈추면 찌를 던집니다 · 느낌표가 뜨면 클릭!
       </p>
 
-      {/* 개발 모드 토스트 */}
-      {toast && (
-        <p className="anim-modal-pop absolute left-1/2 top-24 z-40 -translate-x-1/2 rounded-lg border-2 border-amber-300/50 bg-[#1c1410]/85 px-4 py-2 text-sm font-semibold text-[#f5ecd7]">
-          {toast}
-        </p>
-      )}
-
       {/* 카드 팝업 */}
       {caught && (
         <div data-ui="true" className="absolute inset-0 z-40">
@@ -722,32 +755,85 @@ export default function Game({ onWake }: { onWake: () => void }) {
         </div>
       )}
 
-      {/* 아이템 획득 팝업 */}
-      {caughtItem && (
+      {/* 탈것 획득 연출 (스테이지 클리어 보상) */}
+      {rideGet && (
         <div
           data-ui="true"
-          className="absolute inset-0 z-40 flex items-center justify-center bg-black/50"
+          className="absolute inset-0 z-40 flex items-center justify-center bg-black/60"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="anim-modal-pop w-[360px] max-w-[90vw] rounded-xl border-2 border-amber-300/70 bg-[#14243a] p-6 text-center">
-            <p className="text-sm font-bold text-amber-300">🎣 어라, 이건…?</p>
-            <div className="mx-auto mt-4 flex h-24 w-24 items-center justify-center rounded-lg bg-[#1d3552]">
+          <div className="anim-modal-pop w-[400px] max-w-[90vw] rounded-xl border-2 border-amber-300 bg-[#14243a] p-6 text-center">
+            <p className="text-sm font-bold text-amber-300">⚓ 낚시터의 선물이 도착했다!</p>
+            <div className="anim-float-slow mx-auto mt-4 flex h-40 w-40 items-center justify-center rounded-lg bg-[#1d3552]">
               <PixelImage
-                src={`/assets/items/${caughtItem}.png`}
+                src={rideSrc(rideGet)}
                 fit="contain"
-                className="h-20 w-20"
-                fallback={<span className="text-5xl">🎁</span>}
+                className="h-36 w-36 drop-shadow-[0_0_14px_rgba(252,211,77,0.55)]"
+                fallback={<span className="text-6xl">⛵</span>}
               />
             </div>
-            <h2 className="mt-3 text-xl font-bold text-white">{ITEM_INFO[caughtItem].name}</h2>
-            <p className="mt-1 text-sm text-white/70">{ITEM_INFO[caughtItem].desc}</p>
-            <p className="mt-3 text-sm text-white/60">옷장에 추가! (도감 → 🧢 옷장에서 착용)</p>
-            <button
-              onClick={closePopup}
-              className="mt-3 w-full rounded-lg bg-amber-400 py-2.5 font-bold text-[#14243a] hover:bg-amber-300"
-            >
-              득템이다
-            </button>
+            <h2 className="mt-3 text-xl font-bold text-white">{RIDE_INFO[rideGet].name}</h2>
+            <p className="mt-1 text-sm text-white/70">{RIDE_INFO[rideGet].desc}</p>
+            <p className="mt-3 text-xs text-white/50">선착장에 정박! (도감 → ⚓ 선착장에서 탑승)</p>
+            <div className="mt-4 flex gap-2">
+              <button
+                onClick={() => {
+                  toggleRide(rideGet);
+                  closeRideGet();
+                }}
+                className="flex-1 rounded-lg bg-amber-400 py-2.5 font-bold text-[#14243a] hover:bg-amber-300"
+              >
+                바로 탑승!
+              </button>
+              <button
+                onClick={closeRideGet}
+                className="flex-1 rounded-lg bg-white/10 py-2.5 font-semibold text-white/80 hover:bg-white/20"
+              >
+                나중에
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 스테이지6 티저 (스테이지5 클리어) */}
+      {teaser && (
+        <div
+          data-ui="true"
+          className="absolute inset-0 z-40 flex items-center justify-center bg-black/60"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="anim-modal-pop w-[420px] max-w-[90vw] rounded-xl border-4 border-[#3b2413] bg-[#fdf7e3] p-6 text-center text-[#3b2413] shadow-[6px_6px_0_rgba(0,0,0,0.4)]">
+            <p className="text-xs font-black tracking-widest text-[#a8905f]">COMING SOON</p>
+            <h2 className="mt-2 text-2xl font-black tracking-tight">
+              스테이지 6 <span className="text-amber-600">— 출시 예정</span>
+            </h2>
+            <div className="mx-auto mt-4 flex h-24 w-full items-center justify-center rounded-lg border-2 border-dashed border-[#c9b990] bg-[#efe2bf]">
+              <span className="anim-twinkle text-4xl">🌌 🎣 ❓</span>
+            </div>
+            <p className="mt-4 text-sm leading-relaxed text-[#5a4630]">
+              구름 위보다 더 높은 곳의 낚시터를 준비 중입니다.
+              <br />
+              모든 낚시터를 정복한 당신 — 오늘은 개운하게 일어나 볼까요?
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button
+                onClick={() => {
+                  setTeaser(false);
+                  reelIn();
+                  setShowHarvest(true);
+                }}
+                className="flex-1 rounded-lg border-2 border-[#3b2413] bg-amber-400 py-2.5 font-bold hover:bg-amber-300"
+              >
+                🌅 꿈에서 깨기
+              </button>
+              <button
+                onClick={() => setTeaser(false)}
+                className="flex-1 rounded-lg border-2 border-[#3b2413] bg-[#e5d5ae] py-2.5 font-semibold hover:bg-[#dcc99c]"
+              >
+                조금만 더 낚시
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -772,7 +858,14 @@ export default function Game({ onWake }: { onWake: () => void }) {
                     c.type === "tip" ? "bg-emerald-500/15" : "bg-rose-500/15"
                   }`}
                 >
-                  <span>{c.emoji}</span>
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center">
+                    <PixelImage
+                      src={fishSrc(c)}
+                      fit="contain"
+                      className="h-7 w-7"
+                      fallback={<span>{c.emoji}</span>}
+                    />
+                  </span>
                   <span className="flex-1 truncate font-semibold text-white/90">{c.name}</span>
                   <span
                     className={`text-[10px] font-bold ${
@@ -785,20 +878,9 @@ export default function Game({ onWake }: { onWake: () => void }) {
                   <span className="tooltip-pixel">{c.summary}</span>
                 </div>
               ))}
-              {sessionItems.map((it, i) => (
-                <div
-                  key={`${it}-${i}`}
-                  className="group relative flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-1.5 text-sm"
-                >
-                  <span>🎁</span>
-                  <span className="flex-1 font-semibold text-white/90">{ITEM_INFO[it].name}</span>
-                  <span className="text-[10px] font-bold text-amber-300">아이템</span>
-                  <span className="tooltip-pixel">{ITEM_INFO[it].desc}</span>
-                </div>
-              ))}
             </div>
             <button
-              onClick={onWake}
+              onClick={wakeUp}
               className="mt-5 w-full rounded-lg bg-amber-400 py-2.5 font-bold text-[#14243a] hover:bg-amber-300"
             >
               개운하게 일어나기
@@ -827,8 +909,8 @@ export default function Game({ onWake }: { onWake: () => void }) {
           >
             <DexBook
               dex={dex}
-              items={items}
-              onToggleWear={toggleWear}
+              rides={rides}
+              onToggleRide={toggleRide}
               onClose={() => setShowDex(false)}
             />
           </div>
@@ -890,7 +972,7 @@ export default function Game({ onWake }: { onWake: () => void }) {
         style={{ opacity: uiHover ? 0 : 1, transition: "opacity 250ms" }}
       >
         <div className="relative">
-          {/* 느낌표 — 항상 마운트하고 visibility만 토글 (리마운트 폴백 번쩍임 방지, 버그 1-1) */}
+          {/* 느낌표 — 항상 마운트하고 visibility만 토글 (리마운트 폴백 번쩍임 방지) */}
           <div
             className={`absolute h-10 w-10 ${phase === "bite" ? "anim-exclaim-pop" : ""}`}
             style={{
@@ -911,7 +993,7 @@ export default function Game({ onWake }: { onWake: () => void }) {
               }
             />
           </div>
-          <Fisher state={fisherState} flip={castDir === -1} worn={items.worn} />
+          <Fisher state={fisherState} flip={castDir === -1} ride={rides.riding} />
         </div>
       </div>
     </main>
