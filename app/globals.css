@@ -407,6 +407,63 @@ body {
   transform: translateX(-50%) translateY(0);
 }
 
+/* 인트로 타이틀 — 픽셀풍 각진 텍스트 + 발광 펄스 (스타워즈급 존재감, 3D 스크롤은 없이) */
+.title-glow {
+  -webkit-text-stroke: 2px #3b2413;
+  animation: titleGlow 2.4s ease-in-out infinite;
+}
+@keyframes titleGlow {
+  0%,
+  100% {
+    text-shadow:
+      0 0 8px rgba(255, 233, 168, 0.55),
+      0 0 22px rgba(255, 200, 90, 0.35),
+      3px 3px 0 rgba(0, 0, 0, 0.55);
+  }
+  50% {
+    text-shadow:
+      0 0 14px rgba(255, 233, 168, 0.95),
+      0 0 40px rgba(255, 200, 90, 0.6),
+      3px 3px 0 rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* 탈것 입질 바운스 — 스프라이트 전체가 통통 튄다 */
+.anim-ride-bounce {
+  animation: rideBounce 0.5s ease-in-out infinite;
+}
+@keyframes rideBounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-7px);
+  }
+  60% {
+    transform: translateY(2px);
+  }
+}
+
+/* 탈것 낚는 순간 — 위로 확 젖히는 틸트 */
+.anim-ride-tilt {
+  animation: rideTilt 0.9s ease-out;
+}
+@keyframes rideTilt {
+  0% {
+    transform: rotate(0deg) translateY(0);
+  }
+  25% {
+    transform: rotate(-14deg) translateY(-10px);
+  }
+  55% {
+    transform: rotate(-8deg) translateY(-4px);
+  }
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+}
+
 /* 인트로 모니터 hover 글로우 — 외곽을 따라 부드럽게 펄스하는 픽셀풍 테두리 */
 .monitor-glow {
   animation: monitorGlow 1.6s ease-in-out infinite;

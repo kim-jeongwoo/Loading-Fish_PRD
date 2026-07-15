@@ -1,41 +1,37 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { RIDE_IDS, RIDE_INFO, rideSrc } from "@/components/Fisher";
 import PixelImage from "@/components/PixelImage";
-import { CARDS } from "@/data/cards";
-import { getStage, STAGES } from "@/data/stages";
+import { CARDS, fishSrc } from "@/data/cards";
+import { STAGES } from "@/data/stages";
 import { playPageFlip } from "@/lib/sound";
-import type { Card, DexState, ItemId, ItemsState } from "@/types";
+import type { Card, DexState, RidesState, StageId } from "@/types";
 
-export const ITEM_INFO: Record<ItemId, { name: string; desc: string }> = {
-  hat: { name: "털실 비니", desc: "밤샘 코딩의 필수템. 머리가 따뜻하면 버그도 순해진다." },
-  glasses: { name: "뿔테 안경", desc: "쓰는 순간 코드가 2% 더 잘 읽히는 기분." },
-  scarf: { name: "포근 목도리", desc: "새벽 배포의 한기로부터 목을 지켜준다." },
-};
-
-type Tab = "tip" | "bad" | "wardrobe";
+type Tab = "tip" | "bad" | "dock";
 const CARDS_PER_PAGE = 4;
 
 interface PageData {
   header?: string;
   cards?: Card[];
-  wardrobe?: boolean;
+  dock?: boolean;
   blank?: boolean;
 }
 
 /**
- * 도감 책 — 펼쳐진 양면 책 모양, 책갈피 탭(꿀팁/주의 어종/옷장),
+ * 도감 책 — 펼쳐진 양면 책 모양, 책갈피 탭(꿀팁/주의 어종/선착장),
  * 페이지 3D 플립 연출 + 종이 넘김 효과음. 미수집은 실루엣 + ???.
+ * 선착장: 스테이지 클리어로 얻은 탈것을 표시하고 탑승/하차한다.
  */
 export default function DexBook({
   dex,
-  items,
-  onToggleWear,
+  rides,
+  onToggleRide,
   onClose,
 }: {
   dex: DexState;
-  items: ItemsState;
-  onToggleWear?: (item: ItemId) => void;
+  rides: RidesState;
+  onToggleRide?: (id: StageId) => void;
   onClose?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("tip");
@@ -48,7 +44,7 @@ export default function DexBook({
 
   // 탭별 페이지 구성: 스테이지 섹션 헤더 + 카드 4장/페이지
   const pages = useMemo<PageData[]>(() => {
-    if (tab === "wardrobe") return [{ wardrobe: true }, { blank: true }];
+    if (tab === "dock") return [{ dock: true }, { blank: true }];
     const result: PageData[] = [];
     for (const stage of STAGES) {
       const cards = CARDS.filter((c) => c.stage === stage.id && c.type === tab);
@@ -106,10 +102,8 @@ export default function DexBook({
     if (!page || page.blank) {
       return <div className="flex h-full items-center justify-center text-[#c9b990]">✦</div>;
     }
-    if (page.wardrobe) {
-      return (
-        <WardrobePage items={items} onToggleWear={onToggleWear} />
-      );
+    if (page.dock) {
+      return <DockPage rides={rides} onToggleRide={onToggleRide} />;
     }
     return (
       <div className="flex h-full flex-col">
@@ -210,12 +204,8 @@ export default function DexBook({
         <BookmarkTab active={tab === "bad"} color="bg-rose-600" onClick={() => switchTab("bad")}>
           ⚠️ 주의
         </BookmarkTab>
-        <BookmarkTab
-          active={tab === "wardrobe"}
-          color="bg-amber-600"
-          onClick={() => switchTab("wardrobe")}
-        >
-          🧢 옷장
+        <BookmarkTab active={tab === "dock"} color="bg-amber-600" onClick={() => switchTab("dock")}>
+          ⚓ 선착장
         </BookmarkTab>
       </div>
 
@@ -266,31 +256,26 @@ export default function DexBook({
   );
 }
 
-/** 물고기 아트 (스테이지1은 실물 스프라이트, 그 외/미수집 폴백) */
+/** 물고기 아트 — 카드 1:1 이미지(stage{n}/fish/{id}.png), 미수집은 실루엣 */
 function FishArt({ card, collected, size }: { card: Card; collected: boolean; size: number }) {
-  const stage = getStage(card.stage);
   const silhouette = collected ? "" : "brightness-0 opacity-50";
   return (
     <div
       className="flex shrink-0 items-center justify-center rounded bg-[#cfe3d8]/70"
       style={{ width: size, height: size }}
     >
-      {card.fishId ? (
-        <PixelImage
-          src={`${stage.assetDir}/fish/${card.fishId}.png`}
-          fit="contain"
-          className={`h-full w-full ${silhouette}`}
-          fallback={
-            <span
-              className={`flex h-full w-full items-center justify-center text-3xl ${silhouette}`}
-            >
-              {card.emoji}
-            </span>
-          }
-        />
-      ) : (
-        <span className={`text-3xl ${silhouette}`}>{card.emoji}</span>
-      )}
+      <PixelImage
+        src={fishSrc(card)}
+        fit="contain"
+        className={`h-full w-full ${silhouette}`}
+        fallback={
+          <span
+            className={`flex h-full w-full items-center justify-center text-3xl ${silhouette}`}
+          >
+            {card.emoji}
+          </span>
+        }
+      />
     </div>
   );
 }
@@ -329,37 +314,37 @@ function CardCell({
   );
 }
 
-/** 옷장 페이지 — 보유 아이템 착용/해제 */
-function WardrobePage({
-  items,
-  onToggleWear,
+/** 선착장 페이지 — 보유 탈것 탑승/하차 (미보유는 실루엣) */
+function DockPage({
+  rides,
+  onToggleRide,
 }: {
-  items: ItemsState;
-  onToggleWear?: (item: ItemId) => void;
+  rides: RidesState;
+  onToggleRide?: (id: StageId) => void;
 }) {
   return (
     <div className="flex h-full flex-col">
       <p className="mb-2 border-b-2 border-[#c9b990] pb-1 text-xs font-black text-[#6b4f2a]">
-        🧢 옷장 — 낚다 보면 가끔 물건도 걸린다
+        ⚓ 선착장 — 낚시터를 정복하면 탈것이 따라온다
       </p>
-      <div className="grid flex-1 grid-cols-1 content-start gap-2">
-        {(Object.keys(ITEM_INFO) as ItemId[]).map((id) => {
-          const owned = items.owned.includes(id);
-          const worn = items.worn.includes(id);
+      <div className="grid flex-1 grid-cols-1 content-start gap-1.5 overflow-y-auto">
+        {RIDE_IDS.map((id) => {
+          const owned = rides.owned.includes(id);
+          const riding = rides.riding === id;
           return (
             <button
               key={id}
-              disabled={!owned || !onToggleWear}
-              onClick={() => onToggleWear?.(id)}
-              className={`flex items-center gap-3 rounded border-2 p-2 text-left ${
+              disabled={!owned || !onToggleRide}
+              onClick={() => onToggleRide?.(id)}
+              className={`flex items-center gap-3 rounded border-2 p-1.5 text-left ${
                 owned
                   ? "border-[#c9b990] bg-white/40 hover:bg-[#e5d5ae]"
                   : "border-dashed border-[#c9b990] bg-[#e9dbb4]/50 opacity-70"
               }`}
             >
-              <div className="h-12 w-12 shrink-0">
+              <div className="h-11 w-11 shrink-0">
                 <PixelImage
-                  src={`/assets/items/${id}.png`}
+                  src={rideSrc(id)}
                   fit="contain"
                   className={`h-full w-full ${owned ? "" : "brightness-0 opacity-40"}`}
                   fallback={<div className="h-full w-full rounded bg-[#c9b990]" />}
@@ -367,19 +352,19 @@ function WardrobePage({
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-black text-[#3b2413]">
-                  {owned ? ITEM_INFO[id].name : "???"}
+                  {owned ? RIDE_INFO[id].name : "???"}
                 </p>
                 <p className="truncate text-[10px] text-[#a8905f]">
-                  {owned ? ITEM_INFO[id].desc : "아직 낚지 못했다"}
+                  {owned ? RIDE_INFO[id].desc : `스테이지 ${id} 카드 8종 수집 시 획득`}
                 </p>
               </div>
               {owned && (
                 <span
                   className={`shrink-0 rounded px-2 py-1 text-[10px] font-black ${
-                    worn ? "bg-emerald-600 text-white" : "bg-[#c9b990] text-[#3b2413]"
+                    riding ? "bg-emerald-600 text-white" : "bg-[#c9b990] text-[#3b2413]"
                   }`}
                 >
-                  {worn ? "착용중" : "착용"}
+                  {riding ? "탑승중" : "탑승"}
                 </span>
               )}
             </button>

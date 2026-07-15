@@ -1,7 +1,7 @@
 "use client";
 
 import PixelImage from "@/components/PixelImage";
-import { getStage } from "@/data/stages";
+import { fishSrc } from "@/data/cards";
 import type { Card } from "@/types";
 
 /**
@@ -42,18 +42,14 @@ export default function CardPopup({
               isTip ? "bg-[#1d3552]" : "bg-[#3a2430]"
             }`}
           >
-            {card.fishId ? (
-              <PixelImage
-                src={`${getStage(card.stage).assetDir}/fish/${card.fishId}.png`}
-                fit="contain"
-                className={`h-20 w-20 ${isTip ? "" : "grayscale"}`}
-                fallback={
-                  <span className={`text-6xl ${isTip ? "" : "grayscale"}`}>{card.emoji}</span>
-                }
-              />
-            ) : (
-              <span className={`text-6xl ${isTip ? "" : "grayscale"}`}>{card.emoji}</span>
-            )}
+            <PixelImage
+              src={fishSrc(card)}
+              fit="contain"
+              className={`h-20 w-20 ${isTip ? "" : "grayscale"}`}
+              fallback={
+                <span className={`text-6xl ${isTip ? "" : "grayscale"}`}>{card.emoji}</span>
+              }
+            />
           </div>
           <h2 className="mt-3 text-xl font-bold tracking-tight">{card.name}</h2>
           <div className="mt-1 flex items-center gap-2 text-xs">
