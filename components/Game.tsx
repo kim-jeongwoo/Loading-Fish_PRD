@@ -264,10 +264,10 @@ export default function Game({ onWake }: { onWake: () => void }) {
       if (card.type === "tip") playAcquire();
       else playRelease();
 
-      // 스테이지 클리어 판정 (카드 8종) — 탈것 확정 획득 + 해금/티저
+      // 스테이지 클리어 판정 — 정확히 8종째를 채우는 순간에만 발화 (9종째부터 재발화 방지)
       if (isNew) {
         const collected = cardsOfStage(stageRef.current).filter((c) => dexRef.current[c.id]).length;
-        if (collected >= UNLOCK_COUNT) {
+        if (collected === UNLOCK_COUNT) {
           const s = stageRef.current;
           const pending: { celebrate?: StageId; teaser?: boolean } = {};
 
