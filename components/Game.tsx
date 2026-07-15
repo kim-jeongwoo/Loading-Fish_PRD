@@ -93,6 +93,8 @@ export default function Game({ onWake }: { onWake: () => void }) {
   const [showSettings, setShowSettings] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
   const [showHarvest, setShowHarvest] = useState(false);
+  /** "지금 깨어나기"(조기 기상) 확인 팝업 */
+  const [confirmWake, setConfirmWake] = useState(false);
   const [celebrate, setCelebrate] = useState<StageId | null>(null);
   const [ripple, setRipple] = useState<{ x: number; y: number; key: number } | null>(null);
   const [rise, setRise] = useState<RiseFx | null>(null);
@@ -717,6 +719,13 @@ export default function Game({ onWake }: { onWake: () => void }) {
             </div>
           )}
         </div>
+        {/* 지금 깨어나기 — 8마리 전에도 언제든 (은은한 보조 버튼) */}
+        <button
+          onClick={() => setConfirmWake(true)}
+          className="rounded-lg border border-white/10 bg-[#1c1410]/45 px-2.5 py-2 text-xs text-[#f5ecd7]/45 backdrop-blur-[2px] transition-colors hover:bg-[#1c1410]/80 hover:text-[#f5ecd7]/80"
+        >
+          🌙 지금 깨어나기
+        </button>
       </div>
 
       {/* 우하단: 스테이지 진행도 + 이동 */}
@@ -838,6 +847,41 @@ export default function Game({ onWake }: { onWake: () => void }) {
         </div>
       )}
 
+      {/* 지금 깨어나기 확인 팝업 (8마리 전 조기 기상) */}
+      {confirmWake && (
+        <div
+          data-ui="true"
+          className="absolute inset-0 z-50 flex items-center justify-center bg-black/60"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="anim-modal-pop w-[360px] max-w-[90vw] rounded-xl border-2 border-sky-300/50 bg-[#14243a] p-6 text-center">
+            <div className="anim-float-slow text-4xl">🌙</div>
+            <h2 className="mt-3 text-lg font-bold text-sky-200">아직 꿈이 얕은데, 깨어날까요?</h2>
+            <p className="mt-2 text-sm text-white/60">
+              지금까지 낚은 {sessionTotal}마리는 그대로 챙겨갑니다.
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button
+                onClick={() => setConfirmWake(false)}
+                className="flex-1 rounded-lg bg-white/10 py-2.5 font-semibold text-white/80 hover:bg-white/20"
+              >
+                조금 더 꿈꾸기
+              </button>
+              <button
+                onClick={() => {
+                  setConfirmWake(false);
+                  reelIn();
+                  setShowHarvest(true);
+                }}
+                className="flex-1 rounded-lg bg-amber-400 py-2.5 font-bold text-[#14243a] hover:bg-amber-300"
+              >
+                깨어나기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 오늘의 수확 (꿈에서 깨기) */}
       {showHarvest && (
         <div
@@ -850,6 +894,11 @@ export default function Game({ onWake }: { onWake: () => void }) {
             <p className="mt-1 text-center text-xs text-white/60">
               이번 꿈에서 낚은 것들 — 총 {sessionTotal}마리
             </p>
+            {sessionTotal === 0 && (
+              <p className="mt-4 rounded-lg bg-white/5 px-3 py-4 text-center text-sm text-white/70">
+                허탕도 낚시다 — 물멍만으로도 충분히 쉬었다. 🎣
+              </p>
+            )}
             <div className="mt-4 space-y-1.5">
               {sessionCards.map((c, i) => (
                 <div
