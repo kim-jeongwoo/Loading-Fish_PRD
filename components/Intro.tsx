@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PixelImage from "@/components/PixelImage";
 import SettingsPanel from "@/components/SettingsPanel";
 import { burstsFor, growthFor, type GrowthTier } from "@/data/growth";
+import { getStage } from "@/data/stages";
 import { bgm } from "@/lib/bgm";
 import { initAudio, playKeyTick, playSplash, setSfxVolume } from "@/lib/sound";
 import {
@@ -11,12 +12,13 @@ import {
   loadFlags,
   loadSettings,
   loadStageState,
+  resetAll,
   saveFlags,
   saveSettings,
 } from "@/lib/storage";
-import type { Settings } from "@/types";
+import type { Settings, StageMeta } from "@/types";
 
-/** 보유한 방 이미지 범위 — 성장 tier가 이를 넘어도 여기로 클램프한다 (버그 1-3 방어) */
+/** 보유한 방 이미지 범위 — 성장 tier가 이를 넘어도 여기로 클램프한다 */
 const MAX_ROOM_TIER = 5;
 
 interface RoomLayout {
@@ -69,9 +71,9 @@ type IntroPhase = "typing" | "errors" | "angry" | "sleep" | "dream" | "awake";
 /**
  * 인트로 시퀀스 — 개발자의 방.
  * mode "first": 타이핑 → 에러 → 분노 (반복, 저녁→밤 전환) → 잠듦 → 꿈 말풍선 클릭 → 낚시터.
- * mode "wake": 꿈에서 깬 아침 방 — 모니터를 클릭하면 다시 꿈으로.
- * 방 tier/포즈는 성장 테이블(data/growth.ts, 해금 스테이지 기준)이 결정하고,
- * 에러 반복 횟수는 burstsFor()가 상한(최초 3회/재방문 2회)을 적용한다.
+ * mode "wake": 꿈에서 깬 아침 방 — 모니터 클릭 시 "재코딩 사이클"이 항상 재생:
+ *   에러 팝업 (≤2회) → 개발자 기절(엎드려 잠) → 꿈 말풍선 → 클릭 → 꿈 재진입.
+ * 방 tier는 성장 테이블(min(해금, 꿈 방문 수))이, 에러 횟수는 burstsFor 상한이 결정.
  */
 export default function Intro({
   mode,
@@ -81,14 +83,17 @@ export default function Intro({
   onEnterDream: () => void;
 }) {
   const [growth, setGrowth] = useState<GrowthTier | null>(null);
+  const [stageMeta, setStageMeta] = useState<StageMeta | null>(null);
   const [bursts, setBursts] = useState(3);
+  const [seenIntro, setSeenIntro] = useState(false);
   const [phase, setPhase] = useState<IntroPhase>(mode === "wake" ? "awake" : "typing");
   const [cycle, setCycle] = useState(0); // 에러→분노 반복 카운트 (밤 전환 진행도)
-  const [canSkip, setCanSkip] = useState(false);
+  const [recoding, setRecoding] = useState(false); // 재방문 사이클 (모니터 클릭 후)
   const [leaving, setLeaving] = useState(false); // 꿈 진입 전환 연출
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const audioStartedRef = useRef(false);
 
@@ -98,11 +103,13 @@ export default function Intro({
 
   // 성장 상태 로드 (방 tier / 포즈 / 에러 빈도) + 설정 로드
   useEffect(() => {
-    const tier = growthFor(loadStageState().unlocked);
+    const st = loadStageState();
+    const tier = growthFor(st.unlocked, st.dreamVisits);
     setGrowth(tier);
+    setStageMeta(getStage(st.current));
     const flags = loadFlags();
+    setSeenIntro(flags.seenIntro);
     setBursts(burstsFor(tier, !flags.seenIntro));
-    setCanSkip(flags.seenIntro && mode === "first");
     setSettings(loadSettings());
     setSettingsLoaded(true);
     const list = timers.current;
@@ -129,9 +136,9 @@ export default function Intro({
     }
   }, []);
 
-  // 시네마틱 타임라인
+  // 시네마틱 타임라인 — 최초 인트로(first) 또는 재코딩 사이클(recoding)
   useEffect(() => {
-    if (!growth || mode !== "first") return;
+    if (!growth || (mode !== "first" && !recoding)) return;
     if (phase === "typing") after(2200, () => setPhase("errors"));
     else if (phase === "errors") after(2400, () => setPhase("angry"));
     else if (phase === "angry")
@@ -142,7 +149,7 @@ export default function Intro({
         else setPhase("errors");
       });
     else if (phase === "sleep") after(1400, () => setPhase("dream"));
-  }, [phase, growth, bursts, cycle, mode, after]);
+  }, [phase, growth, bursts, cycle, mode, recoding, after]);
 
   // 타이핑 효과음 (오디오는 사용자 제스처 후에만 들림 — 재방문/스킵 이후용)
   useEffect(() => {
@@ -159,7 +166,15 @@ export default function Intro({
     setTimeout(onEnterDream, 700);
   };
 
-  if (!growth) return <div className="h-screen w-screen bg-[#14100c]" />;
+  /** 아침 방 모니터 클릭 → 재코딩 사이클 시작 (에러 → 기절 → 꿈 말풍선) */
+  const startRecoding = () => {
+    ensureAudio();
+    setCycle(0);
+    setRecoding(true);
+    setPhase("errors");
+  };
+
+  if (!growth || !stageMeta) return <div className="h-screen w-screen bg-[#14100c]" />;
 
   const roomTier = Math.min(Math.max(growth.room, 1), MAX_ROOM_TIER);
   const ROOM = roomFor(roomTier);
@@ -181,12 +196,14 @@ export default function Intro({
         ? Math.min(1, cycle / bursts)
         : 0;
 
+  const canSkip = ((seenIntro && mode === "first") || recoding) && phase !== "dream" && phase !== "awake";
+
   return (
     <main
       className="cursor-pixel-arrow relative h-screen w-screen select-none overflow-hidden bg-[#14100c]"
       onPointerDown={ensureAudio}
     >
-      {/* 방 배경 (성장 tier, 클램프) — 로드 실패 시 tier1 → 단색 순으로 폴백 (버그 1-3) */}
+      {/* 방 배경 (성장 tier, 클램프) — 로드 실패 시 tier1 → 단색 순으로 폴백 */}
       <PixelImage
         src={`/assets/intro/room-tier${roomTier}.png`}
         className="absolute inset-0 h-full w-full"
@@ -243,6 +260,21 @@ export default function Intro({
         style={{ opacity: phase === "sleep" || phase === "dream" ? 0.38 : 0 }}
       />
 
+      {/* 중앙 상단 타이틀 — 픽셀풍 + 발광 펄스 */}
+      <div className="pointer-events-none absolute inset-x-0 top-8 z-20 flex flex-col items-center">
+        <h1 className="title-glow text-5xl font-black tracking-[0.12em] text-[#ffe9a8]">
+          로딩 낚시터
+        </h1>
+        <p className="mt-2 text-sm font-semibold text-[#f5ecd7]/85 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+          {stageMeta.name} — {stageMeta.subtitle}
+        </p>
+        {seenIntro && (
+          <p className="mt-1 text-[10px] text-[#f5ecd7]/45">
+            모니터를 클릭하면 다시 시작됩니다
+          </p>
+        )}
+      </div>
+
       {/* 개발자 스프라이트 — 방은 캐릭터 없는 이미지라 항상 오버레이로 렌더.
           기본 오른쪽(모니터)을 보고, sleep 포즈만 원본이 왼쪽을 봐서 반전한다 */}
       <div
@@ -294,10 +326,10 @@ export default function Intro({
               <div className="h-1 w-14 bg-red-300/60" />
             </div>
           ))}
-        {/* 아침(awake): 모니터 hover 글로우 + 하이라이트 + 클릭으로 꿈 재진입 */}
+        {/* 아침(awake): 모니터 hover 글로우 + 클릭 → 재코딩 사이클 */}
         {phase === "awake" && (
           <button
-            onClick={enterDream}
+            onClick={startRecoding}
             aria-label="모니터"
             className="group absolute -inset-2 rounded-md"
           >
@@ -402,8 +434,47 @@ export default function Intro({
         )}
       </div>
 
-      {/* 건너뛰기 (재방문 시) */}
-      {canSkip && phase !== "dream" && phase !== "awake" && (
+      {/* 좌하단: 게임 초기화 (은은하게 — 실수로 누르기 어렵게 작고 어두운 톤) */}
+      <button
+        onClick={() => setConfirmReset(true)}
+        className="absolute bottom-4 left-4 z-30 rounded border border-white/10 bg-black/35 px-2.5 py-1.5 text-[10px] font-semibold text-white/35 backdrop-blur-sm transition-colors hover:bg-black/60 hover:text-white/70"
+      >
+        게임 초기화
+      </button>
+
+      {/* 초기화 경고 팝업 */}
+      {confirmReset && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60">
+          <div className="anim-modal-pop w-[380px] max-w-[90vw] rounded-xl border-4 border-[#3b2413] bg-[#fdf7e3] p-6 text-center text-[#3b2413] shadow-[6px_6px_0_rgba(0,0,0,0.4)]">
+            <p className="text-lg font-black">⚠️ 게임 초기화</p>
+            <p className="mt-3 text-sm leading-relaxed text-[#5a4630]">
+              모든 게임 데이터(도감, 탈것, 성장, 진행도)가 삭제됩니다.
+              <br />
+              <span className="font-bold text-red-700">되돌릴 수 없습니다.</span>
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button
+                onClick={() => setConfirmReset(false)}
+                className="flex-1 rounded-lg border-2 border-[#3b2413] bg-[#e5d5ae] py-2.5 font-bold hover:bg-[#dcc99c]"
+              >
+                취소
+              </button>
+              <button
+                onClick={() => {
+                  resetAll();
+                  window.location.reload();
+                }}
+                className="flex-1 rounded-lg border-2 border-[#3b2413] bg-red-500 py-2.5 font-bold text-white hover:bg-red-400"
+              >
+                초기화
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 건너뛰기 (재방문 시네마틱/재코딩 사이클) — 누르면 바로 꿈 말풍선 */}
+      {canSkip && (
         <button
           onClick={() => {
             setCycle(99);
