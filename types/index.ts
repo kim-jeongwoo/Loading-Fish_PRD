@@ -10,20 +10,14 @@ export interface Card {
   name: string;
   /** 물고기 이미지가 없을 때 카드 아트로 쓰는 이모지 */
   emoji: string;
-  /**
-   * 물고기 스프라이트 매핑 (assets/stage{n}/fish/{fishId}.png).
-   * cards.ts 하단에서 자동 부여: 꿀팁 8종→fish1~4 x2, 나쁜습관 4종→fish5~6 x2.
-   * 스테이지2·3은 이미지가 아직 없어 이모지 폴백으로 렌더된다.
-   */
-  fishId?: string;
-  /** 한 줄 요약 */
+  /** 한 줄 요약 ("위트있는 격언" 톤 — 수확 툴팁 등에 노출) */
   summary: string;
   /** 상세 해설 (3~5문장) */
   detail: string;
   rarity: Rarity;
 }
 
-/** 스테이지1 scene.png 위에 얹는 코드 그림 장식 좌표 (이미지 비율) */
+/** 스테이지1 scene.png 위에 얹는 장식 좌표 (이미지 비율) */
 export interface SceneDeco {
   /** 굴뚝 연기 파티클 시작점 */
   smoke?: { x: number; y: number };
@@ -61,6 +55,8 @@ export type DexState = Record<string, { count: number; firstCaughtAt: number }>;
 export interface StageState {
   current: StageId;
   unlocked: StageId;
+  /** 꿈(낚시터) 방문 누적 횟수 — 방 tier 게이팅에 사용 (방 tier = min(unlocked, dreamVisits)) */
+  dreamVisits: number;
 }
 
 export interface Settings {
@@ -69,12 +65,20 @@ export interface Settings {
   sensitivity: number; // lerp 계수 0.03..0.3
 }
 
-/** 커스텀 아이템 (꾸미기) */
-export type ItemId = "hat" | "glasses" | "scarf";
+/** 탈것 — 스테이지N 클리어(카드 8종) 시 탈것N 확정 획득. ride{N}.png */
+export interface RidesState {
+  owned: StageId[];
+  /** 현재 탑승 중인 탈것 (null = 맨몸 낚시꾼) */
+  riding: StageId | null;
+}
 
-export interface ItemsState {
-  owned: ItemId[];
-  worn: ItemId[];
+/** 꿈 세션 상태 — 새로고침 복원용 */
+export interface SessionState {
+  /** true면 꿈속(낚시 중) — 로드 시 인트로를 건너뛰고 게임으로 복원 */
+  inDream: boolean;
+  stage: StageId;
+  /** 이번 꿈에서 낚은 카드 id 목록 (중복 허용 — 수확 요약/깨기 카운트) */
+  catches: string[];
 }
 
 /** 인트로/튜토리얼 1회성 플래그 */

@@ -679,20 +679,18 @@ export const CARDS: Card[] = [
   },
 ];
 
-// fishId 자동 부여 — 스테이지별로 꿀팁 8종은 fish1~4에 2장씩, 나쁜습관 4종은
-// fish5~6에 2장씩 매핑한다. 이미지는 /assets/stage{n}/fish/{fishId}.png
-// (스테이지1만 존재, 2~5는 이모지 폴백으로 렌더).
-for (const stage of [1, 2, 3, 4, 5]) {
-  const tips = CARDS.filter((c) => c.stage === stage && c.type === "tip");
-  const bads = CARDS.filter((c) => c.stage === stage && c.type === "bad");
-  tips.forEach((c, i) => {
-    c.fishId = `fish${Math.floor(i / 2) + 1}`;
-  });
-  bads.forEach((c, i) => {
-    c.fishId = `fish${Math.floor(i / 2) + 5}`;
-  });
+// 물고기 이미지는 카드와 1:1 — /assets/stage{n}/fish/{card.id}.png (예: stage1/fish/s1-t1.png).
+// 파일이 없으면 이모지/실루엣 폴백으로 렌더된다. 누락 목록은 `npm run scan:fish`가
+// CLAUDE.md의 마커 섹션에 자동 정리한다.
+export function fishSrc(card: Card): string {
+  return `/assets/stage${card.stage}/fish/${card.id}.png`;
 }
 
 export function cardsOfStage(stage: number): Card[] {
   return CARDS.filter((c) => c.stage === stage);
+}
+
+/** 세션 복원 등 카드 id → 카드 조회 */
+export function cardById(id: string): Card | undefined {
+  return CARDS.find((c) => c.id === id);
 }
