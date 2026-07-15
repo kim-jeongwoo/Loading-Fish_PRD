@@ -1,0 +1,7 @@
+# 배포에 불필요한 구버전 에셋 백업 (용량 절감)
+public/assets/stage1/fish/ver1
+public/assets/items/ver1
+public/assets/stage1/ver1
+public/assets/stage2/ver1
+public/assets/stage3/ver1
+dev-server.log

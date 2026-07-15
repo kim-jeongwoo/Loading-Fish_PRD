@@ -34,6 +34,23 @@ powershell -File scripts\dev-logged.ps1   # dev 서버를 dev-server.log와 함�
 
 dev 서버 안정화: `next.config.mjs`에서 webpack 워처가 `public/**`(대용량 PNG ~100MB+)을 감시하지 않게 제외했다 — Windows 장시간 구동 크래시 완화.
 
+## 배포 (Cloudflare Pages)
+
+**프로덕션 URL:** https://loading-fishing.pages.dev
+
+정적 export로 빌드해 Cloudflare Pages에 올린다. API 라우트/미들웨어가 없어 정적 export가 안전하다 (`next.config.mjs`의 `output`이 `CF_PAGES` 환경변수가 있을 때만 `"export"`로 전환 — 일반 `npm run build`/`npm run dev`는 기존 동작 그대로 유지).
+
+```bash
+# 재배포 (코드 수정 → 커밋 후):
+CF_PAGES=1 npm run build && npx wrangler pages deploy out --project-name=loading-fishing
+```
+
+(Windows PowerShell에서는 `$env:CF_PAGES=1; npm run build; npx wrangler pages deploy out --project-name=loading-fishing`)
+
+- Vercel 배포는 대용량 에셋(~390MB) 업로드 중 Vercel API(`/v2/files`)가 반복적으로 500 에러를 던져 포기 — Cloudflare Pages로 전환. `.vercelignore`/Vercel 프로젝트 연결(`devsurvival/loading-fishing`)은 남아있으니 필요하면 재시도 가능.
+- 배포 출력(`out/`)에는 구버전 백업 에셋(`*/ver1/`)을 포함하지 않는다 — 소스(`public/`)에는 그대로 있고, export 빌드 후 `out/assets/**/ver1`만 제거하고 올린다 (스크립트화하지 않았으니 수동 배포 시 이 단계를 잊지 말 것).
+- `DEV_DRAW_MODE`(순차 추첨)와 `?calibrate=1` 보정 모드는 검증 단계이므로 프로덕션에서도 당분간 유지한다.
+
 ## 에셋 경로 약속 (이 이름 그대로 참조 — 파일이 생기면 자동으로 사용됨)
 
 에셋이 없으면 도형/그라디언트 폴백으로 렌더링된다 (`components/PixelImage.tsx`). 마젠타(#FF00FF) 배경으로 생성된 스프라이트는 `scripts/remove-magenta.ps1`(파일/폴더 일괄)로 실제 알파 변환 후 투입.

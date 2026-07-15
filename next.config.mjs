@@ -1,5 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Cloudflare Pages 배포용 정적 export. API 라우트/미들웨어가 없어 안전하게 적용 가능.
+  output: process.env.CF_PAGES ? "export" : undefined,
+  images: { unoptimized: true },
   webpack: (config, { dev }) => {
     if (dev) {
       // public/ 의 대용량 픽셀아트 PNG(~100MB+)를 파일 워처가 감시하지 않게 한다 —
