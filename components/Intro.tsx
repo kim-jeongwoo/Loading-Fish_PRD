@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PixelImage from "@/components/PixelImage";
 import SettingsPanel from "@/components/SettingsPanel";
+import { fishSrc, legendOfStage } from "@/data/cards";
 import { burstsFor, growthFor, type GrowthTier } from "@/data/growth";
 import { getStage } from "@/data/stages";
 import { bgm } from "@/lib/bgm";
 import { initAudio, playKeyTick, playSplash, setSfxVolume } from "@/lib/sound";
 import {
   DEFAULT_SETTINGS,
+  loadDex,
   loadFlags,
   loadSettings,
   loadStageState,
@@ -16,7 +18,7 @@ import {
   saveFlags,
   saveSettings,
 } from "@/lib/storage";
-import type { Settings, StageMeta } from "@/types";
+import type { Card, Settings, StageId, StageMeta } from "@/types";
 
 /** 보유한 방 이미지 범위 — 성장 tier가 이를 넘어도 여기로 클램프한다 */
 const MAX_ROOM_TIER = 5;
@@ -34,6 +36,8 @@ interface RoomLayout {
   dream: { x: number; y: number; w: number };
   /** 경고 삼각형 (모니터 위) */
   warn: { x: number; y: number };
+  /** 전설 물고기 전시 앵커 5개 — index = 스테이지-1 (벽·선반·책상 위, 실화면 보며 조정) */
+  exhibits: { x: number; y: number }[];
 }
 
 /**
@@ -48,6 +52,13 @@ const ROOM_BASE: RoomLayout = {
   speech: { x: 0.62, y: 0.22 },
   dream: { x: 0.3, y: 0.13, w: 260 },
   warn: { x: 0.77, y: 0.24 },
+  exhibits: [
+    { x: 0.2, y: 0.55 }, // 왼쪽 벽 포스터 아래
+    { x: 0.09, y: 0.28 }, // 왼쪽 상단 선반
+    { x: 0.9, y: 0.14 }, // 오른쪽 상단 선반
+    { x: 0.95, y: 0.32 }, // 오른쪽 벽
+    { x: 0.6, y: 0.28 }, // 창문 오른쪽·모니터 위 벽
+  ],
 };
 
 const ROOM_TIER5: RoomLayout = {
@@ -57,6 +68,13 @@ const ROOM_TIER5: RoomLayout = {
   speech: { x: 0.7, y: 0.28 },
   dream: { x: 0.25, y: 0.15, w: 260 },
   warn: { x: 0.82, y: 0.32 },
+  exhibits: [
+    { x: 0.1, y: 0.24 }, // 왼쪽 벽 액자들 사이
+    { x: 0.22, y: 0.18 }, // 왼쪽 벽 위
+    { x: 0.66, y: 0.2 }, // 오른쪽 선반 왼편
+    { x: 0.08, y: 0.5 }, // 왼쪽 아래 선반
+    { x: 0.31, y: 0.45 }, // 벽난로 왼쪽 벽
+  ],
 };
 
 function roomFor(tier: number): RoomLayout {
@@ -65,6 +83,13 @@ function roomFor(tier: number): RoomLayout {
 
 /** dev 스프라이트는 기본적으로 오른쪽(모니터 방향)을 본다 — sleep만 왼쪽을 봐서 반전 */
 const DEV_FLIP: Record<string, boolean> = { "dev-sleep": true };
+
+/** 개발자 단계 전환 토스트 문구 (새 단계 기준) */
+const POSE_TOAST: Record<string, string> = {
+  typing: "…다시 야근의 늪으로. 그래도 어제보단 낫다.",
+  normal: "다크서클이 옅어졌다… 어깨가 펴졌다!",
+  happy: "눈이 반짝인다! 코딩이 즐거워 보인다!",
+};
 
 type IntroPhase = "typing" | "errors" | "angry" | "sleep" | "dream" | "awake";
 
@@ -94,6 +119,13 @@ export default function Intro({
   const [showSettings, setShowSettings] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  /** 수집한 전설 카드 (방 전시) */
+  const [legends, setLegends] = useState<Card[]>([]);
+  /** 이번 복귀에 새로 전시된 전설 id (반짝 이펙트 대상) */
+  const [newLegendIds, setNewLegendIds] = useState<string[]>([]);
+  const [legendToast, setLegendToast] = useState(false);
+  /** 개발자 단계 전환 연출 (반짝 + 토스트 문구) */
+  const [poseToast, setPoseToast] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const audioStartedRef = useRef(false);
 
@@ -101,7 +133,7 @@ export default function Intro({
     timers.current.push(setTimeout(fn, ms));
   }, []);
 
-  // 성장 상태 로드 (방 tier / 포즈 / 에러 빈도) + 설정 로드
+  // 성장 상태 로드 (방 tier / 포즈 / 에러 빈도) + 설정 + 전설 전시/단계 전환 연출
   useEffect(() => {
     const st = loadStageState();
     const tier = growthFor(st.unlocked, st.dreamVisits);
@@ -112,6 +144,42 @@ export default function Intro({
     setBursts(burstsFor(tier, !flags.seenIntro));
     setSettings(loadSettings());
     setSettingsLoaded(true);
+
+    // 수집한 전설 → 방 전시 목록
+    const dex = loadDex();
+    const collected = ([1, 2, 3, 4, 5] as StageId[])
+      .map((s) => legendOfStage(s))
+      .filter((c): c is Card => !!c && !!dex[c.id]);
+    setLegends(collected);
+
+    const nextFlags = { ...flags };
+    let dirty = false;
+
+    // 새 전설을 낚고 방에 복귀한 첫 순간 — 전시물 반짝 + 토스트 (1회)
+    if (mode === "wake" && flags.unseenLegends.length > 0) {
+      setNewLegendIds(flags.unseenLegends);
+      setLegendToast(true);
+      nextFlags.unseenLegends = [];
+      dirty = true;
+      timers.current.push(
+        setTimeout(() => {
+          setNewLegendIds([]);
+          setLegendToast(false);
+        }, 3400)
+      );
+    }
+
+    // 개발자 단계 전환 연출 — 방 복귀 시 단계가 바뀐 순간에만 (초기화 후 첫 기록은 무연출)
+    if (flags.lastDevPose !== tier.devPose) {
+      if (mode === "wake" && flags.lastDevPose !== "") {
+        setPoseToast(POSE_TOAST[tier.devPose] ?? "…뭔가 달라졌다?");
+        timers.current.push(setTimeout(() => setPoseToast(null), 3400));
+      }
+      nextFlags.lastDevPose = tier.devPose;
+      dirty = true;
+    }
+    if (dirty) saveFlags(nextFlags);
+
     const list = timers.current;
     return () => list.forEach(clearTimeout);
   }, [mode]);
@@ -297,7 +365,88 @@ export default function Intro({
             fallback={<div className="mx-auto mt-[30%] h-1/2 w-1/3 rounded bg-[#5a4630]" />}
           />
         </div>
+        {/* 단계 전환 반짝 이펙트 (개발자 주변) */}
+        {poseToast &&
+          [
+            ["18%", "22%"],
+            ["72%", "16%"],
+            ["58%", "48%"],
+            ["30%", "60%"],
+            ["82%", "40%"],
+          ].map(([left, top], i) => (
+            <span
+              key={i}
+              className="anim-twinkle absolute text-lg"
+              style={{ left, top, animationDelay: `${i * 0.25}s` }}
+            >
+              ✨
+            </span>
+          ))}
       </div>
+
+      {/* 전설 물고기 전시 — 수집한 전설이 방에 걸린다 (hover 시 어종명) */}
+      {legends.map((c) => {
+        const a = ROOM.exhibits[c.stage - 1];
+        if (!a) return null;
+        const isNew = newLegendIds.includes(c.id);
+        return (
+          <div
+            key={c.id}
+            className="group absolute z-10"
+            style={{ left: `${a.x * 100}%`, top: `${a.y * 100}%`, transform: "translate(-50%, -50%)" }}
+          >
+            {/* 픽셀풍 어항 액자 (코드 드로잉) */}
+            <div
+              className={`relative h-14 w-14 border-4 border-[#3b2413] bg-gradient-to-b from-[#2e6f8e] to-[#1d4e64] p-0.5 shadow-[3px_3px_0_rgba(0,0,0,0.45)] ${
+                isNew ? "anim-exhibit-glow" : ""
+              }`}
+            >
+              <div className="pointer-events-none absolute inset-0 border border-[#8a5a28]/70" />
+              <PixelImage
+                src={fishSrc(c)}
+                fit="contain"
+                className="h-full w-full"
+                fallback={
+                  <span className="flex h-full w-full items-center justify-center text-2xl">
+                    {c.emoji}
+                  </span>
+                }
+              />
+              {isNew &&
+                [
+                  ["-30%", "-25%"],
+                  ["70%", "-35%"],
+                  ["100%", "60%"],
+                ].map(([left, top], i) => (
+                  <span
+                    key={i}
+                    className="anim-twinkle absolute text-base"
+                    style={{ left, top, animationDelay: `${i * 0.3}s` }}
+                  >
+                    ✨
+                  </span>
+                ))}
+            </div>
+            <span className="tooltip-pixel">★ {c.name}</span>
+          </div>
+        );
+      })}
+
+      {/* 방 복귀 연출 토스트 (전설 전시 / 개발자 단계 전환) */}
+      {(legendToast || poseToast) && (
+        <div className="pointer-events-none absolute inset-x-0 top-36 z-30 flex flex-col items-center gap-2">
+          {legendToast && (
+            <p className="anim-modal-pop border-2 border-[#3b2413] bg-[#fdf7e3] px-4 py-2 text-sm font-bold text-[#3b2413] shadow-[3px_3px_0_rgba(0,0,0,0.35)]">
+              🌟 전설의 어종을 방에 전시했다!
+            </p>
+          )}
+          {poseToast && (
+            <p className="anim-modal-pop border-2 border-[#3b2413] bg-[#fdf7e3] px-4 py-2 text-sm font-bold text-[#3b2413] shadow-[3px_3px_0_rgba(0,0,0,0.35)]">
+              {poseToast}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* 모니터: 에러 팝업 연출 */}
       <div
