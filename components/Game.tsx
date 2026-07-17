@@ -15,7 +15,7 @@ import Scene from "@/components/Scene";
 import SettingsPanel from "@/components/SettingsPanel";
 import StageDock from "@/components/StageDock";
 import Tutorial from "@/components/Tutorial";
-import { cardById, cardsOfStage, fishSrc } from "@/data/cards";
+import { cardById, cardsOfStage, fishSrc, normalCardsOfStage } from "@/data/cards";
 import { getStage, STAGES, UNLOCK_COUNT, WAKE_CATCH_COUNT } from "@/data/stages";
 import { bgm } from "@/lib/bgm";
 import { DEV_DRAW_MODE } from "@/lib/config";
@@ -24,6 +24,7 @@ import {
   initAudio,
   playAcquire,
   playExclaim,
+  playLegend,
   playRelease,
   playSplash,
   playUnlock,
@@ -72,9 +73,9 @@ interface RiseFx {
   key: number;
 }
 
-/** 스테이지5 클리어(카드 8종) 여부 — 이후 꿈 진입은 랜덤 스테이지 시작 */
+/** 스테이지5 클리어(일반 카드 8종) 여부 — 이후 꿈 진입은 랜덤 스테이지 시작 (전설은 미포함) */
 function stage5Cleared(dex: DexState): boolean {
-  return cardsOfStage(5).filter((c) => dex[c.id]).length >= UNLOCK_COUNT;
+  return normalCardsOfStage(5).filter((c) => dex[c.id]).length >= UNLOCK_COUNT;
 }
 
 export default function Game({ onWake }: { onWake: () => void }) {
@@ -96,6 +97,8 @@ export default function Game({ onWake }: { onWake: () => void }) {
   /** "지금 깨어나기"(조기 기상) 확인 팝업 */
   const [confirmWake, setConfirmWake] = useState(false);
   const [celebrate, setCelebrate] = useState<StageId | null>(null);
+  /** 전설 획득 순간 금빛 플래시+파티클 (key 증가로 재생) */
+  const [legendFx, setLegendFx] = useState(0);
   const [ripple, setRipple] = useState<{ x: number; y: number; key: number } | null>(null);
   const [rise, setRise] = useState<RiseFx | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -263,12 +266,22 @@ export default function Game({ onWake }: { onWake: () => void }) {
       setCaught({ card, isNew });
       setSessionCards((prev2) => [...prev2, card]);
       go("popup");
-      if (card.type === "tip") playAcquire();
+      if (card.type === "legend") {
+        // 전설 획득 — 전용 획득음 + 금빛 플래시 + 방 전시 예약 (복귀 시 반짝+토스트)
+        playLegend();
+        setLegendFx((k) => k + 1);
+        const flags = loadFlags();
+        if (!flags.unseenLegends.includes(card.id)) {
+          saveFlags({ ...flags, unseenLegends: [...flags.unseenLegends, card.id] });
+        }
+      } else if (card.type === "tip") playAcquire();
       else playRelease();
 
-      // 스테이지 클리어 판정 — 정확히 8종째를 채우는 순간에만 발화 (9종째부터 재발화 방지)
-      if (isNew) {
-        const collected = cardsOfStage(stageRef.current).filter((c) => dexRef.current[c.id]).length;
+      // 스테이지 클리어 판정 (일반 카드 기준, 전설 제외) — 정확히 8종째를 채우는 순간에만 발화
+      if (isNew && card.type !== "legend") {
+        const collected = normalCardsOfStage(stageRef.current).filter(
+          (c) => dexRef.current[c.id]
+        ).length;
         if (collected === UNLOCK_COUNT) {
           const s = stageRef.current;
           const pending: { celebrate?: StageId; teaser?: boolean } = {};
@@ -365,9 +378,9 @@ export default function Game({ onWake }: { onWake: () => void }) {
     const rd = loadRides();
     const sess = loadSession();
 
-    // 과거(탈것 도입 전)에 이미 클리어한 스테이지의 탈것을 소급 지급 (연출 없이)
+    // 과거(탈것 도입 전)에 이미 클리어한 스테이지의 탈것을 소급 지급 (연출 없이, 일반 카드 기준)
     const backfilled = STAGES.map((s) => s.id).filter(
-      (id) => cardsOfStage(id).filter((c) => d[c.id]).length >= UNLOCK_COUNT
+      (id) => normalCardsOfStage(id).filter((c) => d[c.id]).length >= UNLOCK_COUNT
     );
     const owned = Array.from(new Set([...rd.owned, ...backfilled])) as StageId[];
     const rd2: RidesState = { ...rd, owned };
@@ -649,6 +662,28 @@ export default function Game({ onWake }: { onWake: () => void }) {
         </div>
       </div>
 
+      {/* 전설 획득 연출 — 은은한 금빛 플래시 + 반짝 파티클 (획득마다 key 재생) */}
+      {legendFx > 0 && (
+        <div key={legendFx} className="pointer-events-none absolute inset-0 z-[90]">
+          <div className="anim-legend-flash absolute inset-0" />
+          {[
+            [18, 30], [34, 62], [50, 22], [63, 55], [78, 34],
+            [26, 78], [45, 42], [70, 72], [86, 58], [12, 50],
+          ].map(([left, top], i) => (
+            <span
+              key={i}
+              className="anim-legend-spark absolute text-xl"
+              style={{ left: `${left}%`, top: `${top}%`, animationDelay: `${i * 0.09}s` }}
+            >
+              ✨
+            </span>
+          ))}
+          <p className="anim-legend-spark absolute left-1/2 top-[30%] -translate-x-1/2 text-2xl font-black tracking-widest text-amber-200 drop-shadow-[0_0_12px_rgba(255,215,120,0.9)]">
+            전설의 어종이다!
+          </p>
+        </div>
+      )}
+
       {/* 파문 */}
       {ripple && (
         <div
@@ -904,7 +939,11 @@ export default function Game({ onWake }: { onWake: () => void }) {
                 <div
                   key={`${c.id}-${i}`}
                   className={`group relative flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm ${
-                    c.type === "tip" ? "bg-emerald-500/15" : "bg-rose-500/15"
+                    c.type === "legend"
+                      ? "border border-amber-300/50 bg-amber-500/15"
+                      : c.type === "tip"
+                        ? "bg-emerald-500/15"
+                        : "bg-rose-500/15"
                   }`}
                 >
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center">
@@ -918,10 +957,14 @@ export default function Game({ onWake }: { onWake: () => void }) {
                   <span className="flex-1 truncate font-semibold text-white/90">{c.name}</span>
                   <span
                     className={`text-[10px] font-bold ${
-                      c.type === "tip" ? "text-emerald-300" : "text-rose-300"
+                      c.type === "legend"
+                        ? "text-amber-300"
+                        : c.type === "tip"
+                          ? "text-emerald-300"
+                          : "text-rose-300"
                     }`}
                   >
-                    {c.type === "tip" ? "꿀팁" : "놓아줌"}
+                    {c.type === "legend" ? "★ 전설" : c.type === "tip" ? "꿀팁" : "놓아줌"}
                   </span>
                   {/* hover 시 한 줄 요약 툴팁 (픽셀풍) */}
                   <span className="tooltip-pixel">{c.summary}</span>

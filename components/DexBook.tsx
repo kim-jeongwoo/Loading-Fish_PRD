@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { RIDE_IDS, RIDE_INFO, rideSrc } from "@/components/Fisher";
 import PixelImage from "@/components/PixelImage";
-import { CARDS, fishSrc } from "@/data/cards";
+import { CARDS, fishSrc, legendOfStage } from "@/data/cards";
 import { STAGES } from "@/data/stages";
 import { playPageFlip } from "@/lib/sound";
 import type { Card, DexState, RidesState, StageId } from "@/types";
@@ -47,7 +47,12 @@ export default function DexBook({
     if (tab === "dock") return [{ dock: true }, { blank: true }];
     const result: PageData[] = [];
     for (const stage of STAGES) {
-      const cards = CARDS.filter((c) => c.stage === stage.id && c.type === tab);
+      let cards = CARDS.filter((c) => c.stage === stage.id && c.type === tab);
+      // 전설 슬롯은 꿀팁 탭의 각 스테이지 섹션 맨 앞 (금테 강조)
+      if (tab === "tip") {
+        const legend = legendOfStage(stage.id);
+        if (legend) cards = [legend, ...cards];
+      }
       for (let i = 0; i < cards.length; i += CARDS_PER_PAGE) {
         result.push({
           header: i === 0 ? `${stage.id}. ${stage.name}` : undefined,
@@ -224,17 +229,23 @@ export default function DexBook({
               <div>
                 <h3 className="font-black">{selected.name}</h3>
                 <div className="mt-1 flex gap-1.5 text-[10px] font-bold">
-                  {selected.rarity === "rare" && (
-                    <span className="rounded bg-violet-200 px-1.5 py-0.5 text-violet-800">★ 희귀</span>
+                  {selected.type === "legend" ? (
+                    <span className="rounded bg-amber-300 px-1.5 py-0.5 text-amber-900">★ 전설</span>
+                  ) : (
+                    selected.rarity === "rare" && (
+                      <span className="rounded bg-violet-200 px-1.5 py-0.5 text-violet-800">
+                        ★ 희귀
+                      </span>
+                    )
                   )}
                   <span
                     className={`rounded px-1.5 py-0.5 ${
-                      selected.type === "tip"
-                        ? "bg-emerald-200 text-emerald-900"
-                        : "bg-rose-200 text-rose-900"
+                      selected.type === "bad"
+                        ? "bg-rose-200 text-rose-900"
+                        : "bg-emerald-200 text-emerald-900"
                     }`}
                   >
-                    {selected.type === "tip" ? "꿀팁" : "주의 어종"}
+                    {selected.type === "legend" ? "궁극 꿀팁" : selected.type === "tip" ? "꿀팁" : "주의 어종"}
                   </span>
                 </div>
               </div>
@@ -289,25 +300,40 @@ function CardCell({
   entry?: { count: number };
   onSelect: (c: Card) => void;
 }) {
+  const isLegend = card.type === "legend";
   if (!entry) {
+    // 미수집 — 전설은 금테 실루엣 + ???
     return (
-      <div className="flex flex-col items-center justify-center rounded border-2 border-dashed border-[#c9b990] bg-[#e9dbb4]/50 p-1.5">
+      <div
+        className={`flex flex-col items-center justify-center rounded border-2 border-dashed p-1.5 ${
+          isLegend
+            ? "border-amber-500 bg-amber-100/50 shadow-[inset_0_0_10px_rgba(217,164,32,0.25)]"
+            : "border-[#c9b990] bg-[#e9dbb4]/50"
+        }`}
+      >
         <FishArt card={card} collected={false} size={44} />
-        <p className="mt-1 text-[10px] font-bold text-[#a8905f]">???</p>
+        <p className={`mt-1 text-[10px] font-bold ${isLegend ? "text-amber-700" : "text-[#a8905f]"}`}>
+          {isLegend ? "★ ???" : "???"}
+        </p>
       </div>
     );
   }
   return (
     <button
       onClick={() => onSelect(card)}
-      className={`flex flex-col items-center justify-center rounded border-2 p-1.5 text-[#3b2413] transition-colors hover:bg-[#e5d5ae] ${
-        card.type === "bad" ? "border-rose-300 bg-rose-100/40" : "border-[#c9b990] bg-white/30"
+      className={`flex flex-col items-center justify-center rounded p-1.5 text-[#3b2413] transition-colors hover:bg-[#e5d5ae] ${
+        isLegend
+          ? "border-[3px] border-amber-500 bg-amber-100/70 shadow-[0_0_8px_rgba(217,164,32,0.45)]"
+          : card.type === "bad"
+            ? "border-2 border-rose-300 bg-rose-100/40"
+            : "border-2 border-[#c9b990] bg-white/30"
       }`}
     >
       <FishArt card={card} collected size={44} />
       <p className="mt-1 w-full truncate text-center text-[10px] font-black">
+        {isLegend && <span className="text-amber-600">★ </span>}
         {card.name}
-        {card.rarity === "rare" && <span className="text-violet-600"> ★</span>}
+        {!isLegend && card.rarity === "rare" && <span className="text-violet-600"> ★</span>}
       </p>
       <p className="text-[9px] text-[#a8905f]">{entry.count}회</p>
     </button>

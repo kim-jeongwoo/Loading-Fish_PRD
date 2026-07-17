@@ -1,6 +1,6 @@
 "use client";
 
-import { cardsOfStage } from "@/data/cards";
+import { normalCardsOfStage } from "@/data/cards";
 import { STAGES, UNLOCK_COUNT, getStage } from "@/data/stages";
 import type { DexState, StageId } from "@/types";
 
@@ -20,7 +20,7 @@ export default function StageDock({
   onSwitch: (s: StageId) => void;
 }) {
   const meta = getStage(stage);
-  const collected = cardsOfStage(stage).filter((c) => dex[c.id]).length;
+  const collected = normalCardsOfStage(stage).filter((c) => dex[c.id]).length;
   const filled = Math.min(UNLOCK_COUNT, collected);
 
   return (
