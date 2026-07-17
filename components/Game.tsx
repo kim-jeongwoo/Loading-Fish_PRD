@@ -54,7 +54,7 @@ import type { Card, DexState, Phase, RidesState, Settings, StageId } from "@/typ
 // 멈춰 있을 때만 자동 캐스팅하고, 바늘은 낚시꾼 앞쪽 가장 가까운 물 위에 던진다.
 const CAST_STILL_MS = 900; // 이만큼 멈추면 자동 캐스팅
 const BITE_MIN_MS = 5000; // 입질 최소 대기
-const BITE_MAX_MS = 15000; // 입질 최대 대기
+const BITE_MAX_MS = 14000; // 입질 최대 대기
 const BITE_WINDOW_MS = 2500; // 입질 후 클릭 허용 시간
 const CATCH_ANIM_MS = 900; // 물고기 튀어오르는 연출 시간
 const RECAST_DELAY_MS = 1500; // 팝업 닫은 뒤 재캐스팅까지
