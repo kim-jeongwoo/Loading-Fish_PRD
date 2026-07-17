@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const cardsSrc = readFileSync(join(root, "data", "cards.ts"), "utf8");
-const ids = [...cardsSrc.matchAll(/id:\s*"(s(\d)-[tb]\d)"/g)].map((m) => ({
+const ids = [...cardsSrc.matchAll(/id:\s*"(s(\d)-(?:[tb]\d|legend))"/g)].map((m) => ({
   id: m[1],
   stage: Number(m[2]),
 }));
@@ -25,7 +25,7 @@ const missing = ids.filter(
 const now = new Date().toISOString().slice(0, 10);
 const body =
   missing.length === 0
-    ? `- [x] 물고기 이미지 60종 전부 존재 (스캔: ${now})`
+    ? `- [x] 물고기 이미지 ${ids.length}종 전부 존재 (스캔: ${now})`
     : [
         `- [ ] 물고기 이미지 누락 ${missing.length}종 (스캔: ${now}) — 있으면 자동 사용됨:`,
         ...missing.map(({ id, stage }) => `  - stage${stage}/fish/${id}.png`),

@@ -22,7 +22,12 @@ export const DEFAULT_SETTINGS: Settings = {
 export const DEFAULT_STAGE_STATE: StageState = { current: 1, unlocked: 1, dreamVisits: 0 };
 export const DEFAULT_RIDES: RidesState = { owned: [], riding: null };
 export const DEFAULT_SESSION: SessionState = { inDream: false, stage: 1, catches: [] };
-export const DEFAULT_FLAGS: Flags = { seenIntro: false, seenTutorial: false };
+export const DEFAULT_FLAGS: Flags = {
+  seenIntro: false,
+  seenTutorial: false,
+  unseenLegends: [],
+  lastDevPose: "",
+};
 
 let migrated = false;
 /** awaitFishing.* → loadingFishing.* 데이터 마이그레이션 (새 키가 없을 때만) */

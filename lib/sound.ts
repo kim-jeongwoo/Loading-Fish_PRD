@@ -125,6 +125,18 @@ export function playKeyTick() {
   noiseBurst(0.02, 3500, 0.03);
 }
 
+/** 전설 어종 획득 — 웅장하지만 힐링톤: 낮은 받침음 위로 오르는 5음 + 은은한 반짝임 */
+export function playLegend() {
+  tone(130.81, 1.6, { type: "sine", gain: 0.1 }); // C3 받침음
+  tone(196, 1.4, { type: "sine", gain: 0.07, when: 0.05 }); // G3
+  const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5]; // C5 E5 G5 C6 E6
+  notes.forEach((f, i) => tone(f, 0.5, { type: "triangle", gain: 0.12, when: 0.12 + i * 0.14 }));
+  // 별가루 반짝임
+  [1567.98, 2093, 2637].forEach((f, i) =>
+    tone(f, 0.35, { type: "sine", gain: 0.045, when: 0.9 + i * 0.12 })
+  );
+}
+
 /** 스테이지 해금 팡파르 */
 export function playUnlock() {
   const notes = [523.25, 659.25, 783.99, 1046.5];

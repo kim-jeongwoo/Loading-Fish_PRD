@@ -1,4 +1,4 @@
-export type CardType = "tip" | "bad";
+export type CardType = "tip" | "bad" | "legend";
 export type Rarity = "common" | "rare";
 export type StageId = 1 | 2 | 3 | 4 | 5;
 
@@ -81,10 +81,14 @@ export interface SessionState {
   catches: string[];
 }
 
-/** 인트로/튜토리얼 1회성 플래그 */
+/** 인트로/튜토리얼 1회성 플래그 + 방 복귀 연출 상태 */
 export interface Flags {
   seenIntro: boolean;
   seenTutorial: boolean;
+  /** 낚았지만 아직 방 전시 연출(반짝+토스트)을 못 본 전설 카드 id들 */
+  unseenLegends: string[];
+  /** 마지막으로 방에서 보여준 개발자 포즈 — 단계 전환 연출 중복 발화 방지 ("" = 미기록) */
+  lastDevPose: "" | "typing" | "normal" | "happy";
 }
 
 export type Phase = "idle" | "waiting" | "bite" | "catch" | "popup" | "cooldown";
