@@ -6,7 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **로딩 낚시터** (구 "await 낚시터") — AI 코딩 에이전트에게 코드를 맡기고 3~5분을 기다리는 개발자를 위한 힐링 픽셀아트 낚시 웹게임. 개발자가 밤샘 코딩 끝에 잠들어 **꿈속 낚시터**로 들어가는 스토리 프레임: 인트로(개발자의 방) → 꿈속 낚시 → 8마리 후 꿈에서 깨기 → 방 복귀 → 모니터 클릭(재코딩 사이클) → 재진입 루프. 낚이는 것은 **'개발 꿀팁' 카드**와 **'잘못된 개발 습관' 카드**(놓아주되 '주의 어종' 등록). 스테이지를 클리어(카드 8종)하면 **탈것**을 확정 획득한다.
 
-**스테이지 5개 체계:** 1 숲속 호숫가(로그/디버깅) → 2 노을 갈대 습지(AI에게 지시하는 법) → 3 밤 설원 빙호(개발 습관/협업) → 4 용암 낚시터(성능·보안·테스트) → 5 구름 위 초승달 낚시터(설계·AI 에이전트 심화). 카드 총 60종(스테이지당 꿀팁 8+나쁜습관 4). 해금은 직전 스테이지 카드 8종 수집. 스테이지5 클리어 시 **스테이지6 "출시 예정" 티저**가 뜨고, 이후 꿈 진입은 1~5 랜덤 스테이지에서 시작. 카드 추첨은 **개발 모드(중복 없이 순차 소진, 전량 수집 스테이지는 반복 낚기 — 도감 중복 등록 없음)** — `lib/config.ts`의 `DEV_DRAW_MODE`로 전환.
+**스테이지 5개 체계:** 1 숲속 호숫가(로그/디버깅) → 2 노을 갈대 습지(AI에게 지시하는 법) → 3 밤 설원 빙호(개발 습관/협업) → 4 용암 낚시터(성능·보안·테스트) → 5 구름 위 초승달 낚시터(설계·AI 에이전트 심화). 카드 총 65종 = 일반 60종(스테이지당 꿀팁 8+나쁜습관 4) + **전설 5종**(스테이지당 1종, type "legend" — 테마의 정수를 담은 궁극 꿀팁). 해금은 직전 스테이지 **일반 카드 8종** 수집(전설은 보너스, 진행 조건 아님). 스테이지5 클리어 시 **스테이지6 "출시 예정" 티저**가 뜨고, 이후 꿈 진입은 1~5 랜덤 스테이지에서 시작. 카드 추첨은 **개발 모드(중복 없이 순차 소진, 전량 수집 스테이지는 반복 낚기 — 도감 중복 등록 없음)** — `lib/config.ts`의 `DEV_DRAW_MODE`로 전환.
+
+**전설 물고기 시스템 (lib/config.ts):** 매 낚기마다 `LEGEND_RATE`(3%) **우선 판정**(개발 모드 순차 소진과 별개 롤, 이미 잡은 전설 제외). 획득 순간: 금빛 플래시(`.anim-legend-flash`) + 반짝 파티클 + "전설의 어종이다!" + 전용 획득음(`playLegend` — 웅장+힐링톤 합성). 팝업/도감은 금테 강조, 미수집 전설은 도감에 금테 실루엣 "★ ???" (꿀팁 탭 각 스테이지 섹션 맨 앞). 수집률(65종)에 포함. 검증용 강제 트리거 `DEV_FORCE_LEGEND`(다음 낚기가 반드시 전설 — 평소 false 유지). 어종: 황금로그잉어/노을프롬프트용/오로라기록고래/마그마심장거북제왕/은하수달빛고래.
 
 **절대 규칙:**
 - 로그인 · 랭킹 · 경쟁 요소는 **절대 넣지 않는다.**
@@ -68,7 +70,7 @@ CF_PAGES=1 npm run build && npx wrangler pages deploy out --project-name=loading
 ### 물고기 이미지 스캔 결과 (`npm run scan:fish`가 자동 갱신 — 직접 수정하지 말 것)
 
 <!-- fish-scan:start -->
-- [x] 물고기 이미지 60종 전부 존재 (스캔: 2026-07-15)
+- [x] 물고기 이미지 65종 전부 존재 (스캔: 2026-07-17)
 <!-- fish-scan:end -->
 
 ## 앵커 보정 모드 (개발 전용)
@@ -86,6 +88,8 @@ CF_PAGES=1 npm run build && npx wrangler pages deploy out --project-name=loading
 - **재코딩 사이클(wake):** 모니터 클릭 → errors→angry(≤2회)→sleep(기절)→dream 말풍선 → 클릭 진입. 건너뛰기 버튼 유지(누르면 바로 말풍선).
 - **모니터 hover(아침):** 외곽 펄스 글로우(`.monitor-glow`) + 하이라이트 + 툴팁.
 - **게임 초기화:** 인트로 좌하단 은은한 버튼 → 경고 팝업([취소]/[초기화]) → `resetAll()`로 loadingFishing.* 전체 삭제 후 리로드.
+- **전설 방 전시:** 수집한 전설이 방에 걸린다 — 전시 앵커는 `RoomLayout.exhibits` 5개(index = 스테이지-1, ROOM_BASE/ROOM_TIER5 별도, 실화면 보며 조정 여지). 픽셀풍 어항 액자는 코드 드로잉, hover 시 어종명 툴팁. **새 전설을 낚고 방에 복귀한 첫 순간**에만 전시물 금빛 펄스(`.anim-exhibit-glow`) + "방에 전시했다!" 토스트 — `flags.unseenLegends`로 1회 보장(표시 후 즉시 클리어).
+- **개발자 단계 전환 연출:** 방 복귀(wake) 시 devPose 단계(typing→normal→happy)가 바뀐 순간에만 개발자 주변 반짝 + 픽셀 토스트(`POSE_TOAST` — "다크서클이 옅어졌다…" 등). `flags.lastDevPose`로 중복 발화 방지("" = 미기록이면 무연출 저장만 — 초기화 직후 오발 방지).
 - **튜토리얼:** 꿈 첫 진입 시 카드 3장 (flags.seenTutorial).
 - **성장 시스템 (data/growth.ts):** 방 tier N = (스테이지 N 해금) AND (꿈 방문 ≥ N), 즉 `min(unlocked, dreamVisits)` — 한 꿈에서 여러 개 해금해도 방은 복귀당 1단계씩만 오른다. dreamVisits는 꿈 진입 시 +1 (`stage.v1`에 저장, 구 저장본은 unlocked로 백필). 개발자 포즈 tier1~2=typing/3~4=normal/5=happy. 방 tier는 1~5 클램프, 로드 실패 시 tier1 → 단색 폴백.
 
@@ -111,7 +115,7 @@ CF_PAGES=1 npm run build && npx wrangler pages deploy out --project-name=loading
 - `loadingFishing.settings.v1` — `{ bgmVolume, sfxVolume, sensitivity }` (인트로·게임 공유)
 - `loadingFishing.rides.v1` — `{ owned: StageId[], riding: StageId | null }`
 - `loadingFishing.session.v1` — `{ inDream, stage, catches: cardId[] }` (새로고침 복원)
-- `loadingFishing.flags.v1` — `{ seenIntro, seenTutorial }`
+- `loadingFishing.flags.v1` — `{ seenIntro, seenTutorial, unseenLegends: cardId[], lastDevPose }`
 - 구 `awaitFishing.*` 키는 최초 로드 시 자동 마이그레이션 (`lib/storage.ts`). `resetAll()`이 전체 삭제.
 
 ## 아키텍처
@@ -162,6 +166,7 @@ scripts/
 - [ ] 콘텐츠 검수 끝나면 `DEV_DRAW_MODE = false`로 랜덤 추첨 복귀 (`lib/config.ts`).
 - [ ] RIDE_ANCHORS는 실측 초기값 — 최종 미세조정은 유저가 보정 모드(?calibrate=1)로.
 - [ ] tier5 방 ROOM_TIER5 좌표는 이미지 실측 초기값 — 실화면 보며 미세 조정 여지.
+- [ ] 전설 전시 앵커(`RoomLayout.exhibits`)는 추정 초기값 — 실화면 보며 벽/선반 위치에 맞게 조정.
 - [ ] ride1 연잎 위 낚싯줄 잔재 일부(줄 끝 조각이 연잎과 겹친 부분)는 본체 보존을 위해 남김 — 거슬리면 에셋 재생성.
 - [ ] 스테이지6 콘텐츠 (현재 티저만).
 - [ ] (권장) PNG 용량 최적화 (총 ~100MB+): pngquant/리사이즈.
