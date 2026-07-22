@@ -4,7 +4,7 @@
 
 **로딩 낚시터**는 AI 코딩 에이전트에게 작업을 맡기고 기다리는 개발자를 위한 **힐링 픽셀아트 낚시 웹게임**입니다. 밤샘 코딩 끝에 잠든 개발자가 꿈속 낚시터에서 물고기 대신 **'개발 꿀팁' 카드**를 낚아 올립니다 — 기다림의 시간을 작은 배움과 휴식으로 바꾸는 게임입니다.
 
-**▶ 플레이:** https://loading-fishing.pages.dev
+**▶ 플레이:** https://fishing.vocal-fit.com (또는 https://loading-fishing.pages.dev)
 
 ![대표 스크린샷 자리](docs/screenshots/hero.png)
 <!-- TODO: 스크린샷 추가 예정 -->

@@ -42,7 +42,7 @@ dev 서버 안정화: `next.config.mjs`에서 webpack 워처가 `public/**`(대�
 
 ## 배포 (Cloudflare Pages)
 
-**프로덕션 URL:** https://loading-fishing.pages.dev
+**프로덕션 URL:** https://fishing.vocal-fit.com (커스텀 도메인, Cloudflare Pages 프로젝트 `loading-fishing`에 연결) — 기본 도메인 https://loading-fishing.pages.dev 도 계속 유효
 
 정적 export로 빌드해 Cloudflare Pages에 올린다. API 라우트/미들웨어가 없어 정적 export가 안전하다 (`next.config.mjs`의 `output`이 `CF_PAGES` 환경변수가 있을 때만 `"export"`로 전환 — 일반 `npm run build`/`npm run dev`는 기존 동작 그대로 유지).
 
