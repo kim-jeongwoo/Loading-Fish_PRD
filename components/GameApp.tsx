@@ -5,7 +5,7 @@ import Calibrate from "@/components/Calibrate";
 import ClickFx from "@/components/ClickFx";
 import Game from "@/components/Game";
 import Intro from "@/components/Intro";
-import { loadSession } from "@/lib/storage";
+import { ensureDataVersion, loadSession } from "@/lib/storage";
 
 /**
  * 최상위 흐름: 인트로(개발자의 방) ⇄ 꿈속 낚시터.
@@ -19,6 +19,8 @@ export default function GameApp() {
   const [introMode, setIntroMode] = useState<"first" | "wake">("first");
 
   useEffect(() => {
+    // 데이터 버전 버스트 — 버전 불일치 시 저장 전체 초기화 (다른 load*보다 먼저)
+    ensureDataVersion();
     if (new URLSearchParams(window.location.search).has("calibrate")) {
       setView("calibrate");
       return;

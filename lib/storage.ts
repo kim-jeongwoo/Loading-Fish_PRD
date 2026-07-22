@@ -4,6 +4,14 @@ const PREFIX = "loadingFishing.";
 /** 구 게임명(await 낚시터) 시절 키 — 최초 로드시 1회 마이그레이션 */
 const LEGACY_PREFIX = "awaitFishing.";
 
+/**
+ * 데이터 버전 — 올리면 모든 사용자의 저장 데이터가 부팅 시 자동 초기화된다 (버전 버스트).
+ * 세이브 포맷이 크게 바뀌거나 전 사용자를 처음부터 시작시키고 싶을 때 +1.
+ * v2: 2026-07 마무리 라운드 — 기존 테스트 플레이어 전원 리셋.
+ */
+export const DATA_VERSION = 2;
+const VERSION_KEY = `${PREFIX}dataVersion`;
+
 const KEYS = {
   dex: `${PREFIX}dex.v1`,
   stage: `${PREFIX}stage.v1`,
@@ -147,5 +155,24 @@ export function resetAll() {
     doomed.forEach((k) => window.localStorage.removeItem(k));
   } catch {
     /* 무시 */
+  }
+}
+
+/**
+ * 버전 버스트 — 부팅 시 저장된 데이터 버전이 없거나 DATA_VERSION과 다르면
+ * 저장 데이터 전체를 삭제(resetAll)하고 새 버전을 기록한다.
+ * 반드시 다른 load* 호출보다 먼저 실행할 것 (GameApp 부팅 시).
+ * @returns 초기화가 발동했으면 true
+ */
+export function ensureDataVersion(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const stored = window.localStorage.getItem(VERSION_KEY);
+    if (stored === String(DATA_VERSION)) return false;
+    resetAll();
+    window.localStorage.setItem(VERSION_KEY, String(DATA_VERSION));
+    return true;
+  } catch {
+    return false;
   }
 }

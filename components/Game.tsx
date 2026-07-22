@@ -73,11 +73,6 @@ interface RiseFx {
   key: number;
 }
 
-/** 스테이지5 클리어(일반 카드 8종) 여부 — 이후 꿈 진입은 랜덤 스테이지 시작 (전설은 미포함) */
-function stage5Cleared(dex: DexState): boolean {
-  return normalCardsOfStage(5).filter((c) => dex[c.id]).length >= UNLOCK_COUNT;
-}
-
 export default function Game({ onWake }: { onWake: () => void }) {
   // ── React 상태 (렌더링용) ──────────────────────────────
   const [phase, setPhase] = useState<Phase>("idle");
@@ -394,11 +389,8 @@ export default function Game({ onWake }: { onWake: () => void }) {
       cur = sess.stage;
       restored = sess.catches.map(cardById).filter((c): c is Card => !!c);
     } else {
-      // 새 꿈 진입 — 방문 수 +1, 스테이지5 클리어 후에는 랜덤 스테이지 시작
+      // 새 꿈 진입 — 방문 수 +1. 시작 스테이지는 마지막으로 있던 곳 (이동은 스테이지 독에서 직접)
       visits += 1;
-      if (stage5Cleared(d)) {
-        cur = (1 + Math.floor(Math.random() * STAGES.length)) as StageId;
-      }
       saveSession({ inDream: true, stage: cur, catches: [] });
     }
 

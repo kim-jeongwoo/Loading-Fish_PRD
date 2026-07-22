@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import DexBook from "@/components/DexBook";
-import { DEFAULT_RIDES, loadDex, loadRides, saveRides } from "@/lib/storage";
+import { DEFAULT_RIDES, ensureDataVersion, loadDex, loadRides, saveRides } from "@/lib/storage";
 import type { DexState, RidesState, StageId } from "@/types";
 
 /** /dex — 도감 책 전체 페이지 (게임 내 모달과 동일한 DexBook 사용) */
@@ -12,6 +12,7 @@ export default function DexPage() {
   const [rides, setRides] = useState<RidesState>(DEFAULT_RIDES);
 
   useEffect(() => {
+    ensureDataVersion();
     setDex(loadDex());
     setRides(loadRides());
   }, []);
