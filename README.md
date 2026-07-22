@@ -6,8 +6,7 @@
 
 **▶ 플레이:** https://fishing.vocal-fit.com (또는 https://loading-fishing.pages.dev)
 
-![대표 스크린샷 자리](docs/screenshots/hero.png)
-<!-- TODO: 스크린샷 추가 예정 -->
+![밤 설원 빙호 낚시터](docs/screenshots/hero.png)
 
 ## 게임 소개
 
@@ -80,14 +79,13 @@ public/audio/stage{1..5}_music.mp3          스테이지 BGM (없으면 무음 +
 | 플래그 | 위치 | 설명 |
 |---|---|---|
 | `?calibrate=1` | URL | 앵커 보정 모드 — 포즈/탈것 스프라이트의 낚싯대 끝·중심 좌표를 드래그로 측정 |
-| `DEV_DRAW_MODE` | `lib/config.ts` | 카드 추첨을 중복 없는 순차 소진으로 (기본 true — 시연/일반 게임 공통) |
+| `DEV_DRAW_MODE` | `lib/config.ts` | 카드 추첨을 중복 없는 방식으로 (기본 true — 시연/일반 게임 공통) |
+| `DEV_SEQUENTIAL_DRAW` | `lib/config.ts` | 중복 없는 추첨 안에서 순서 선택 — false(기본) 랜덤 / true 순차 소진 |
 | `LEGEND_RATE` | `lib/config.ts` | 전설 어종 등장 확률 (기본 0.1) |
 | `DEV_FORCE_LEGEND` | `lib/config.ts` | 다음 낚기를 강제로 전설로 (연출 검증용, 평소 false) |
 | `DATA_VERSION` | `lib/storage.ts` | 저장 데이터 버전 — 올리면 전 사용자 저장이 부팅 시 자동 초기화 |
 
 ## 스크린샷
-
-<!-- TODO: 스크린샷 추가 예정 -->
 
 | 인트로 (개발자의 방) | 꿈속 낚시터 | 도감 책 |
 |---|---|---|
