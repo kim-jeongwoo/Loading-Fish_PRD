@@ -35,6 +35,7 @@ npm run dev       # http://localhost:3000
 npm run build     # 타입 포함 프로덕션 빌드 (dev 서버 켠 채로 돌리지 말 것)
 npm run lint
 npm run scan:fish # 물고기 이미지 누락 스캔 → CLAUDE.md 마커 섹션 자동 갱신
+npm run poster:pdf # poster/loading-fishing-poster.html → A2 세로 1p PDF (puppeteer, 아래 "홍보물" 참고)
 powershell -File scripts\dev-logged.ps1   # dev 서버를 dev-server.log와 함께 실행 (크래시 조사용)
 ```
 
@@ -168,6 +169,13 @@ scripts/
 
 `scripts/optimize-assets.mjs` (`node scripts/optimize-assets.mjs`, devDep `sharp` 사용) — 배경/방 1920px, 스프라이트 1024², 물고기 512²로 다운스케일 + PNG 팔레트 양자화(quality 90, 알파 보존). `ver1/` 백업은 제외, 원본은 git 이력에 있음. 새 대형 에셋을 넣으면 이 스크립트를 다시 돌릴 것.
 
+## 홍보물 (포스터 / 스크린샷) — 게임 빌드와 무관
+
+게임 코드와 별개인 산출물. `poster/`는 최상위 폴더라 Next 빌드(`app`/`pages`/`public`만 참조)에 포함되지 않는다.
+
+- **포스터:** `poster/loading-fishing-poster.html` — A2 세로(420×594mm) 1페이지 단일 HTML. 외부 리소스 없이 자립(폰트·이미지 상대경로만). 스크린샷은 `poster/img/*.png`(8종), QR은 `poster/qr.svg`(`fishing.vocal-fit.com` 인코딩, `qrcode` devDep로 생성). `npm run poster:pdf`(`poster/export-pdf.mjs`, puppeteer)로 `poster/로딩낚시터_포스터_A2.pdf` 생성 — PDF는 `.gitignore`(`/poster/*.pdf`)로 재생성 산출물 취급. 레이아웃은 `flex column`에 `.hero { flex-shrink:0 }` — 전체가 A2 높이(1p)에 맞도록 히어로 높이로 세로 예산을 조정(요소 추가 시 overflow 0 확인 후 히어로 mm 조정).
+- **README 스크린샷:** `docs/screenshots/{hero,fishing,intro,dex}.png` — dev 서버에 localStorage 세션 주입 후 headless puppeteer로 캡처, sharp로 최적화(1280px). README가 참조.
+
 ## TODO
 
 - [ ] RIDE_ANCHORS는 실측 초기값 — 최종 미세조정은 유저가 보정 모드(?calibrate=1)로.
@@ -176,4 +184,3 @@ scripts/
 - [ ] 배경 생동감 deco 좌표(스테이지 2~5)도 초기 실측값 — 실화면 보며 미세 조정 여지.
 - [ ] ride1 연잎 위 낚싯줄 잔재 일부(줄 끝 조각이 연잎과 겹친 부분)는 본체 보존을 위해 남김 — 거슬리면 에셋 재생성.
 - [ ] 스테이지6 콘텐츠 (현재 티저만).
-- [ ] README 스크린샷(docs/screenshots/) — 유저가 추가 예정.
