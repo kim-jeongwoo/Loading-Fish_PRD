@@ -464,6 +464,150 @@ body {
   }
 }
 
+/* ── 스테이지 생동감 이펙트 ───────────────────────────── */
+
+/* 나룻배 들썩임 (scene 복제 클립을 위아래로 살랑) */
+.anim-boat-bob {
+  animation: boatBob 3.6s ease-in-out infinite;
+}
+@keyframes boatBob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+/* 반딧불이 — 깜빡이며 살짝 떠다님 */
+.anim-firefly {
+  animation: firefly 4.2s ease-in-out infinite;
+}
+@keyframes firefly {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(3px, -5px);
+  }
+  60% {
+    opacity: 0.35;
+    transform: translate(-2px, -9px);
+  }
+  85% {
+    opacity: 0.9;
+    transform: translate(2px, -4px);
+  }
+}
+
+/* 오로라 리본 — 초록 빛줄기의 느린 좌우 흐름 */
+.anim-aurora {
+  background: linear-gradient(
+    100deg,
+    transparent 8%,
+    rgba(80, 230, 160, 0.5) 18%,
+    transparent 30%,
+    rgba(60, 210, 190, 0.4) 44%,
+    transparent 58%,
+    rgba(110, 240, 150, 0.45) 72%,
+    transparent 86%
+  );
+  animation: auroraFlow 18s ease-in-out infinite alternate;
+}
+@keyframes auroraFlow {
+  from {
+    transform: translateX(-6%) skewX(-8deg);
+  }
+  to {
+    transform: translateX(6%) skewX(-2deg);
+  }
+}
+
+/* 글로우 펄스 (모닥불/랜턴/창문/균열/달) */
+.anim-glow-pulse {
+  animation: glowPulse 3.2s ease-in-out infinite;
+}
+@keyframes glowPulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translate(-50%, -50%) scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
+/* 용암 불씨 — 위로 떠오르며 사라짐 */
+.anim-ember-rise {
+  animation: emberRise 3.4s ease-out infinite;
+}
+@keyframes emberRise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(1);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(6px, -46px) scale(0.55);
+  }
+}
+
+/* 유성 — 가끔 대각선으로 지나감 (사이클 대부분은 숨김) */
+.anim-meteor {
+  left: 78%;
+  top: 6%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95), transparent);
+  transform: rotate(-24deg);
+  opacity: 0;
+  animation: meteorStreak 13s linear infinite;
+}
+@keyframes meteorStreak {
+  0%,
+  90% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(-24deg);
+  }
+  91% {
+    opacity: 1;
+  }
+  97% {
+    opacity: 0;
+    transform: translate(-340px, 150px) rotate(-24deg);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 구름/수면 반짝이 — 은은히 깜빡이며 옆으로 드리프트 */
+.anim-sparkle-drift {
+  animation: sparkleDrift 5.5s ease-in-out infinite;
+}
+@keyframes sparkleDrift {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  35% {
+    opacity: 0.9;
+    transform: translateX(6px);
+  }
+  70% {
+    opacity: 0.25;
+    transform: translateX(12px);
+  }
+}
+
 /* 전설 획득 — 화면 전체 은은한 금빛 플래시 (1회) */
 .anim-legend-flash {
   background: radial-gradient(

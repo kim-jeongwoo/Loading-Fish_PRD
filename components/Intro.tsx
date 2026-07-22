@@ -126,6 +126,8 @@ export default function Intro({
   const [legendToast, setLegendToast] = useState(false);
   /** 개발자 단계 전환 연출 (반짝 + 토스트 문구) */
   const [poseToast, setPoseToast] = useState<string | null>(null);
+  /** 방 이미지(수 MB) 로드 전 가벼운 로딩 커버 */
+  const [roomLoading, setRoomLoading] = useState(true);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const audioStartedRef = useRef(false);
 
@@ -179,6 +181,16 @@ export default function Intro({
       dirty = true;
     }
     if (dirty) saveFlags(nextFlags);
+
+    // 방 이미지 프리로드 감지 — 로드 전엔 가벼운 로딩 커버 표시
+    const roomTier = Math.min(Math.max(tier.room, 1), MAX_ROOM_TIER);
+    const roomImg = new Image();
+    roomImg.src = `/assets/intro/room-tier${roomTier}.png`;
+    if (roomImg.complete) setRoomLoading(false);
+    else {
+      roomImg.onload = () => setRoomLoading(false);
+      roomImg.onerror = () => setRoomLoading(false);
+    }
 
     const list = timers.current;
     return () => list.forEach(clearTimeout);
@@ -643,6 +655,15 @@ export default function Intro({
       >
         <div className="anim-water-shimmer absolute inset-0" />
       </div>
+
+      {/* 로딩 커버 — 방 이미지가 준비되면 사라진다 */}
+      {roomLoading && (
+        <div className="absolute inset-0 z-[60] flex items-center justify-center bg-[#14100c]">
+          <p className="anim-twinkle text-sm font-bold tracking-widest text-[#f5ecd7]/80">
+            🎣 낚시터 준비 중…
+          </p>
+        </div>
+      )}
     </main>
   );
 }
