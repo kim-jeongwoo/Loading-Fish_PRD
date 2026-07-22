@@ -50,12 +50,20 @@
     .brand .tag { margin-top: 5mm; font-size: 33px; color: var(--sub); font-weight: 500; }
     .brand .tag b { color: var(--aurora); font-weight: 700; }
     .playbadge {
-      flex: none; text-align: right; font-size: 22px; color: var(--sub); line-height: 1.5;
+      flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3mm;
+      font-size: 22px; color: var(--sub); line-height: 1.4;
     }
+    /* QR — 영구 URL(fishing.vocal-fit.com) 인코딩. 스캔용 흰 배경, 벡터라 인쇄 선명. */
+    .playbadge .qr {
+      width: 30mm; height: 30mm; display: block; background: #fff;
+      padding: 2mm; border-radius: 2.5mm; box-shadow: 0 3mm 10mm rgba(0,0,0,.4);
+    }
+    .playbadge .plabel { font-size: 21px; }
+    .playbadge .plabel b { color: var(--aurora); }
     .playbadge .url {
-      display: inline-block; margin-top: 3mm; padding: 4mm 7mm; border-radius: 999px;
+      display: inline-block; padding: 3.5mm 6mm; border-radius: 999px;
       background: linear-gradient(180deg, rgba(94,230,168,.16), rgba(94,230,168,.06));
-      border: 1.5px solid rgba(94,230,168,.5); color: #d7fff0; font-size: 25px; font-weight: 700;
+      border: 1.5px solid rgba(94,230,168,.5); color: #d7fff0; font-size: 24px; font-weight: 700;
     }
 
     .rule { height: 2px; margin: 6mm 0; background: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent); }
@@ -64,7 +72,7 @@
     /* flex-shrink:0 — 페이지가 살짝 넘쳐도 히어로를 누르지 않는다(이미지=박스 항상 일치). */
     .hero { position: relative; border-radius: 6mm; overflow: hidden; border: 2px solid var(--line);
             box-shadow: 0 12mm 30mm rgba(0,0,0,.45); flex-shrink: 0; }
-    .hero img { display: block; width: 100%; height: 104mm; object-fit: cover; object-position: 50% 42%; }
+    .hero img { display: block; width: 100%; height: 101mm; object-fit: cover; object-position: 50% 42%; }
     .hero .cap {
       position: absolute; left: 0; right: 0; bottom: 0;
       padding: 20mm 10mm 7mm; font-size: 27px; color: #f4faff; font-weight: 600;
@@ -119,7 +127,8 @@
         <p class="tag">AI가 코드를 짓는 <b>3~5분</b>, 개발자는 <b>꿈속 낚시터</b>로.</p>
       </div>
       <div class="playbadge">
-        지금 플레이<br />
+        <img class="qr" src="qr.svg" alt="fishing.vocal-fit.com QR 코드" />
+        <div class="plabel"><b>QR 스캔</b> 또는 지금 플레이</div>
         <span class="url">fishing.vocal-fit.com</span>
       </div>
     </header>
