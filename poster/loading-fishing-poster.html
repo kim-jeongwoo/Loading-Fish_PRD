@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>로딩 낚시터 — 프로젝트 소개 포스터</title>
+  <style>
+    /* A2 세로 (420mm × 594mm) 1페이지. export-pdf.mjs가 이 크기로 PDF를 뽑는다.
+       스크린샷은 img/파일명.png 상대경로로 참조 — poster/img/ 에 위치. */
+    @page { size: 420mm 594mm; margin: 0; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg0: #0a101d;
+      --bg1: #101d34;
+      --ink: #eaf2ff;
+      --sub: #9db4d8;
+      --line: #2b3f60;
+      --aurora: #5ee6a8;
+      --sky: #7fd4ff;
+      --gold: #f5c542;
+      --warn: #ef7d90;
+    }
+    html, body { width: 420mm; height: 594mm; }
+    body {
+      font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+      background: var(--bg0);
+      color: var(--ink);
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      overflow: hidden;
+    }
+    .pixel { image-rendering: pixelated; }
+    .poster {
+      width: 420mm; height: 594mm;
+      padding: 18mm 18mm 14mm;
+      display: flex; flex-direction: column;
+      background:
+        radial-gradient(120% 60% at 50% -8%, #17335e 0%, rgba(23,51,94,0) 55%),
+        linear-gradient(180deg, var(--bg1) 0%, var(--bg0) 60%);
+    }
+
+    /* ---------- 헤더 ---------- */
+    .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10mm; }
+    .brand h1 {
+      font-size: 116px; font-weight: 800; letter-spacing: -3px; line-height: .98;
+      background: linear-gradient(180deg, #fff 0%, #cfe6ff 55%, var(--sky) 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+      text-shadow: 0 0 40px rgba(127,212,255,.25);
+    }
+    .brand .tag { margin-top: 5mm; font-size: 33px; color: var(--sub); font-weight: 500; }
+    .brand .tag b { color: var(--aurora); font-weight: 700; }
+    .playbadge {
+      flex: none; text-align: right; font-size: 22px; color: var(--sub); line-height: 1.5;
+    }
+    .playbadge .url {
+      display: inline-block; margin-top: 3mm; padding: 4mm 7mm; border-radius: 999px;
+      background: linear-gradient(180deg, rgba(94,230,168,.16), rgba(94,230,168,.06));
+      border: 1.5px solid rgba(94,230,168,.5); color: #d7fff0; font-size: 25px; font-weight: 700;
+    }
+
+    .rule { height: 2px; margin: 6mm 0; background: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent); }
+
+    /* ---------- 히어로 ---------- */
+    /* flex-shrink:0 — 페이지가 살짝 넘쳐도 히어로를 누르지 않는다(이미지=박스 항상 일치). */
+    .hero { position: relative; border-radius: 6mm; overflow: hidden; border: 2px solid var(--line);
+            box-shadow: 0 12mm 30mm rgba(0,0,0,.45); flex-shrink: 0; }
+    .hero img { display: block; width: 100%; height: 104mm; object-fit: cover; object-position: 50% 42%; }
+    .hero .cap {
+      position: absolute; left: 0; right: 0; bottom: 0;
+      padding: 20mm 10mm 7mm; font-size: 27px; color: #f4faff; font-weight: 600;
+      text-shadow: 0 2px 8px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.8);
+      background: linear-gradient(0deg, rgba(4,9,17,.95) 0%, rgba(4,9,17,.78) 42%, rgba(4,9,17,0) 100%);
+    }
+    .hero .cap b { color: #8affc9; text-shadow: 0 2px 8px rgba(0,0,0,.95); }
+
+    /* ---------- 소개 ---------- */
+    .lead { margin: 7mm 0; font-size: 30px; line-height: 1.6; color: #dbe7fa; }
+    .lead b { color: #fff; }
+
+    /* ---------- 스테이지 여정 ---------- */
+    .section-title { font-size: 26px; font-weight: 800; color: var(--sky); letter-spacing: .5px; margin-bottom: 5mm; }
+    .journey { display: flex; gap: 4mm; }
+    .stg { flex: 1; border: 1.5px solid var(--line); border-radius: 3.5mm; padding: 5mm 4mm;
+           background: rgba(255,255,255,.02); text-align: center; }
+    .stg .n { font-size: 20px; font-weight: 800; color: var(--gold); }
+    .stg .nm { font-size: 24px; font-weight: 700; margin: 2mm 0 2mm; }
+    .stg .d { font-size: 18px; color: var(--sub); line-height: 1.4; }
+
+    /* ---------- 기능 갤러리 ---------- */
+    .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+    .card { border: 1.5px solid var(--line); border-radius: 4mm; overflow: hidden;
+            background: rgba(255,255,255,.02); display: flex; flex-direction: column; }
+    .card .shot { width: 100%; height: 64mm; object-fit: cover; background: #060b14; border-bottom: 1.5px solid var(--line); }
+    .card .split { display: grid; grid-template-columns: 1fr 1fr; background: #060b14; border-bottom: 1.5px solid var(--line); }
+    .card .split img { width: 100%; height: 64mm; object-fit: cover; }
+    .card .split img:first-child { border-right: 1.5px solid var(--line); }
+    .card.tall .shot { height: 78mm; object-fit: contain; padding: 3mm; }
+    .card .body { padding: 5mm 6mm 6mm; }
+    .card .body h3 { font-size: 27px; font-weight: 800; }
+    .card .body h3 .ic { margin-right: 2mm; }
+    .card .body p { margin-top: 2.5mm; font-size: 20px; line-height: 1.5; color: var(--sub); }
+
+    /* ---------- 푸터 ---------- */
+    .foot { margin-top: auto; padding-top: 9mm; display: flex; align-items: center; justify-content: space-between; gap: 8mm; }
+    .stack { display: flex; flex-wrap: wrap; gap: 3mm; }
+    .chip { font-size: 20px; padding: 2.5mm 5mm; border-radius: 999px; border: 1.5px solid var(--line);
+            color: var(--sub); background: rgba(255,255,255,.02); }
+    .foot .sig { text-align: right; font-size: 21px; color: var(--sub); line-height: 1.5; }
+    .foot .sig b { color: var(--ink); }
+  </style>
+</head>
+<body>
+  <div class="poster">
+
+    <!-- 헤더 -->
+    <header class="head">
+      <div class="brand">
+        <h1>🎣 로딩 낚시터</h1>
+        <p class="tag">AI가 코드를 짓는 <b>3~5분</b>, 개발자는 <b>꿈속 낚시터</b>로.</p>
+      </div>
+      <div class="playbadge">
+        지금 플레이<br />
+        <span class="url">fishing.vocal-fit.com</span>
+      </div>
+    </header>
+
+    <div class="rule"></div>
+
+    <!-- 히어로: 밤 설원 빙호 -->
+    <div class="hero">
+      <img class="pixel" src="img/stage3-icelake.png" alt="밤 설원 빙호 낚시터" />
+      <div class="cap"><b>Stage 3 · 밤 설원 빙호</b> · 오로라 아래 얼음 위에서, 좋은 개발 습관을 낚아 올린다.</div>
+    </div>
+
+    <!-- 소개 -->
+    <p class="lead">
+      AI에게 코드를 맡기고 멍하니 로딩만 바라보던 3분. 그 잠깐, <b>꿈속 낚시터</b>로 떠나 볼까요?<br />
+      밤샘 코딩에 지쳐 잠든 개발자가 되어, 물고기 대신 <b>‘개발 꿀팁’ 카드</b>를 한 마리씩 낚아 올리는 <b>힐링 픽셀아트 낚시 게임</b>이에요.<br />
+      가입도 설치도 없이, 로딩이 도는 동안 잠깐 들렀다 가세요.
+    </p>
+
+    <!-- 스테이지 여정 -->
+    <div>
+      <div class="section-title">다섯 낚시터를 건너는 여정</div>
+      <div class="journey">
+        <div class="stg"><div class="n">1</div><div class="nm">숲속 호숫가</div><div class="d">로그 · 디버깅</div></div>
+        <div class="stg"><div class="n">2</div><div class="nm">노을 습지</div><div class="d">AI에게 지시하는 법</div></div>
+        <div class="stg"><div class="n">3</div><div class="nm">밤 설원 빙호</div><div class="d">습관 · 협업</div></div>
+        <div class="stg"><div class="n">4</div><div class="nm">용암 낚시터</div><div class="d">성능 · 보안 · 테스트</div></div>
+        <div class="stg"><div class="n">5</div><div class="nm">구름 위 초승달</div><div class="d">설계 · AI 심화</div></div>
+      </div>
+    </div>
+
+    <div class="rule"></div>
+
+    <!-- 기능 갤러리 -->
+    <div>
+      <div class="section-title">즐기는 방법</div>
+      <div class="gallery">
+        <div class="card">
+          <div class="split">
+            <img class="pixel" src="img/intro-room.png" alt="개발자의 방 — 코딩 중 에러 폭발" />
+            <img class="pixel" src="img/dev-sleep.png" alt="개발자 잠듦 + 꿈 말풍선" />
+          </div>
+          <div class="body">
+            <h3><span class="ic">🛏</span>꿈으로 들어가는 스토리</h3>
+            <p>타이핑 → 에러 폭발 → 책상에서 기절 → 꿈속 낚시터. 재방문 땐 짧은 재코딩 사이클로 다시 꿈으로.</p>
+          </div>
+        </div>
+        <div class="card">
+          <img class="shot pixel" src="img/stage1-lake.png" alt="숲속 호숫가 낚시" />
+          <div class="body">
+            <h3><span class="ic">🎣</span>멈추면 캐스팅</h3>
+            <p>낚시꾼이 커서를 대신해 따라다니고, 물가에 멈추면 자동으로 줄을 던집니다. 느낌표가 뜨면 클릭!</p>
+          </div>
+        </div>
+        <div class="card">
+          <img class="shot pixel" src="img/dex-book.png" alt="도감 책" />
+          <div class="body">
+            <h3><span class="ic">📖</span>도감 책 65종</h3>
+            <p>양면 책 UI + 3D 페이지 플립. 일반 60종 + 전설 5종, 미수집은 실루엣으로 남습니다.</p>
+          </div>
+        </div>
+        <div class="card tall">
+          <img class="shot pixel" src="img/legend-fish.png" alt="전설 물고기 카드" />
+          <div class="body">
+            <h3><span class="ic">🌟</span>전설 어종</h3>
+            <p>스테이지마다 한 종, 낮은 확률로 등장. 전용 연출과 금테 등록, 그리고 방에 전시됩니다.</p>
+          </div>
+        </div>
+        <div class="card tall">
+          <img class="shot pixel" src="img/card-tip.png" alt="개발 꿀팁 카드" />
+          <div class="body">
+            <h3><span class="ic">💡</span>개발 꿀팁 카드</h3>
+            <p>“AI의 기억은 달처럼 차고 기운다” → 위트 있는 격언 한 줄과 함께 실전 팁을 도감에 새깁니다.</p>
+          </div>
+        </div>
+        <div class="card tall">
+          <img class="shot pixel" src="img/card-bad.png" alt="잘못된 개발 습관 카드" />
+          <div class="body">
+            <h3><span class="ic">⚠️</span>주의 어종</h3>
+            <p>‘몰아서커밋아귀’ 같은 나쁜 습관은 낚아도 놓아줍니다. 대신 ‘주의 어종’으로 기록돼요.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 푸터 -->
+    <div class="foot">
+      <div>
+        <div class="section-title" style="margin-bottom:4mm">만든 기술</div>
+        <div class="stack">
+          <span class="chip">Next.js 14</span>
+          <span class="chip">TypeScript</span>
+          <span class="chip">Tailwind CSS</span>
+          <span class="chip">localStorage · No DB</span>
+          <span class="chip">Web Audio 합성 SFX</span>
+          <span class="chip">Cloudflare Pages</span>
+        </div>
+      </div>
+      <div class="sig">
+        <b>탈것 5종 · 방 성장 5단계 · 스테이지별 BGM</b><br />
+        기다림을, 잠깐의 낚시로. 🎣
+      </div>
+    </div>
+
+  </div>
+</body>
+</html>

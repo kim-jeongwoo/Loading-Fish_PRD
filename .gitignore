@@ -25,3 +25,6 @@ dev-server.log
 
 # 도구 상태 (oh-my-claudecode)
 .omc/
+
+# 포스터 PDF 산출물 (HTML에서 재생성 가능)
+/poster/*.pdf
